@@ -9,7 +9,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { allBases, allNoxLinks, allNoxServers, getBase, getDev, getGithub, getNoxLink, getNoxServer, isClosed, setBase, setClosed, setDev, setGithub, setNoxLink, setNoxServer } from './state.mjs';
 import { STATUS_TTL, checkServer, forgetServer, keyPrefix, canPrompt, noxPrompt, noxTicketDetail, noxTickets, normalizeUrl, onReposChanged, pollServers, rememberStatus, serverStatus } from './nox.mjs';
-import { commentIssue, createRepo, entryBrief, issueStatus, moveIssue, githubOptions, githubOwners, mergePr, moveEntry, openPulls, prDetail, prForBranch, projectBoard, projectEntry, repoInfo, repoProjects, resolveLink, whyNotMergeable } from './github.mjs';
+import { commentIssue, createIssue, createRepo, entryBrief, issueStatus, moveIssue, githubOptions, githubOwners, mergePr, moveEntry, openPulls, prDetail, prForBranch, projectBoard, projectEntry, repoInfo, repoProjects, resolveLink, whyNotMergeable } from './github.mjs';
 import { findReports, serveReport } from './reports.mjs';
 import { attachLiveSocket } from './live.mjs';
 import { listRecordings, readFrame, recordingIndex } from './recordings.mjs';
@@ -1259,6 +1259,24 @@ const server = createServer(async (req, res) => {
         const entry = await moveEntry(github.project, id, status).catch((e) => { throw httpError(502, e.message); });
         boardCache.delete(`${github.project.owner}/${github.project.number}`.toLowerCase());
         return send(res, 200, entry);
+      }
+      if (req.url === '/api/github/issues/create') {
+        // `repo` and `project` ("owner/number") are what the form showed: if the link has changed since, stop.
+        const { path, repo, project, title, body, status } = await readJson(req);
+        const github = getGithub((await knownProject(path)).path);
+        if (!github?.project) throw httpError(400, 'No GitHub Project is linked to this project');
+        const key = `${github.project.owner}/${github.project.number}`;
+        if (repo !== github.repo || project !== key) throw httpError(409, "The project's GitHub link has changed; check where this issue goes, then try again");
+        const t = typeof title === 'string' ? title.trim() : '';
+        const b = typeof body === 'string' ? body.trim() : '';
+        if (!t) throw httpError(400, 'Give the issue a title');
+        if (t.length > 256) throw httpError(400, 'GitHub titles stop at 256 characters');
+        if (b.length > 65_000) throw httpError(400, 'That description is longer than GitHub allows');
+        if (status != null && typeof status !== 'string') throw httpError(400, 'bad status');
+        const issue = await createIssue(github, { title: t, body: b, status: status || null })
+          .catch((e) => { throw httpError(502, e.message); });
+        boardCache.delete(key.toLowerCase());
+        return send(res, 200, issue);
       }
       if (req.url === '/api/github/refresh') {
         const ws = await knownProject((await readJson(req)).path);

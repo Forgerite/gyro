@@ -27,6 +27,9 @@
     <button type="button" class="btn secondary sm" (click)="manageNox()" [attr.aria-pressed]="nox.managing()" title="Add and check the Nox Lumos servers projects can link to">
       Nox Lumos
     </button>
+    <button type="button" class="btn secondary sm" (click)="newIssue()" aria-haspopup="dialog" aria-keyshortcuts="Alt+N" title="Write an issue for any project linked to a GitHub Project (Alt+N)">
+      <span aria-live="polite">{{ newIssueLabel() }}</span> <kbd aria-hidden="true">Alt N</kbd>
+    </button>
     <button type="button" class="btn secondary sm" (click)="startCreating()" [attr.aria-pressed]="creating()" title="Start a new git repository in the code folder">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>New project
     </button>
@@ -44,6 +47,7 @@
     </button>
   </header>
   <app-shortcuts-dialog [(open)]="showKeys" />
+  <app-new-issue-dialog />
 
   <main class="grid" aria-label="Workspaces">
     <div class="cols">

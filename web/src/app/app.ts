@@ -8,6 +8,8 @@ import { NewSession } from './new-session';
 import { EntryView } from './entry-view';
 import { DiffViewer } from './diff-viewer';
 import { LooseSessionPanel } from './loose-session-panel';
+import { NewIssueDialog } from './new-issue-dialog';
+import { NewIssueService, isNewIssueKey } from './new-issue.service';
 import { Created, NewProjectPanel } from './new-project-panel';
 import { NoxService } from './nox.service';
 import { NoxServersPanel } from './nox-servers-panel';
@@ -42,7 +44,7 @@ const QUICK_LAYOUTS: readonly { id: QuickLayout; label: string; key: string; x: 
 @Component({
   selector: 'app-root',
   imports: [WorkspaceCard, ProjectPanel, WorktreePanel, LooseSessionPanel, BulkArchivePanel, NewProjectPanel,
-    NoxServersPanel, NoxTicketPanel, TerminalDock, DiffViewer, EntryView, ShortcutsDialog, GoneSessionPanel, AgoPipe],
+    NoxServersPanel, NoxTicketPanel, TerminalDock, DiffViewer, EntryView, ShortcutsDialog, NewIssueDialog, GoneSessionPanel, AgoPipe],
   templateUrl: './app.html',
   styleUrl: './app.css',
   host: { '(document:keydown)': 'onKey($event)' },
@@ -78,6 +80,21 @@ export class App {
   protected readonly detailWide = signal(false);
   /** The keyboard shortcuts modal is open. */
   protected readonly showKeys = signal(false);
+
+  private readonly issues = inject(NewIssueService);
+  /** The New issue button; with the modal closed, it's also how a create's outcome shows. */
+  protected readonly newIssueLabel = computed(() => {
+    const { open, busy, error, created } = this.issues.dialog();
+    if (open) return 'New issue';
+    if (busy) return 'Creating issue…';
+    if (error) return 'Issue not created';
+    return created?.warning ? `Check issue #${created.number}` : 'New issue';
+  });
+
+  /** Open the new-issue modal, on the project you're looking at. */
+  protected newIssue(): void {
+    this.issues.openDialog(this.api.entry()?.path ?? this.selection()?.ws.path ?? null);
+  }
 
   /** Dock terminal for the selected worktree, if one exists. */
   protected readonly selectedTerm = computed(() => {
@@ -451,8 +468,14 @@ export class App {
   protected onKey(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
     const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
-    // The shortcuts modal owns the keyboard while it's open (the dialog closes itself on Esc).
-    if (this.showKeys()) return;
+    // An open modal owns the keyboard (a dialog closes itself on Esc).
+    if (this.showKeys() || this.issues.dialog().open) return;
+    // From anywhere, like the two below.
+    if (isNewIssueKey(e)) {
+      this.newIssue();
+      e.preventDefault();
+      return;
+    }
     // Single handler for Ctrl+`, including from inside xterm (which only swallows the key).
     if (e.ctrlKey && (e.code === 'Backquote' || e.key === '`')) {
       this.toggleTerminal();
