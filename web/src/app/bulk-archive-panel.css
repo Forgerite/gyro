@@ -1,8 +1,8 @@
-:host { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: 100%; padding: 12px; box-sizing: border-box; }
+:host { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: 100%; overflow-y: auto; padding: 12px; box-sizing: border-box; }
 header { padding: 0; border: none; }
 h2 { margin: 0; font-size: 14px; }
 .hint { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
-.list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 5px; }
+.list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: var(--detail-body-min); overflow-y: auto; border: 1px solid var(--border); border-radius: 5px; }
 .list li {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto 18px;

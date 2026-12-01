@@ -148,6 +148,7 @@ export type OpenRequest = {
         </div>
       </section>
     } @else {
+      <div class="scroll">
       <app-work-plan [wt]="w" class="top" />
       <section class="session empty-state">
         @if (running()) {
@@ -164,6 +165,7 @@ export type OpenRequest = {
           </div>
         }
       </section>
+      </div>
     }
 
     @if (earlier().length) {

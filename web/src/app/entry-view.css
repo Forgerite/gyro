@@ -59,7 +59,7 @@ app-entry-view .swatch[data-color='RED'] { background: #f85149; }
 app-entry-view .swatch[data-color='PINK'] { background: #db61a2; }
 app-entry-view .swatch[data-color='PURPLE'] { background: #a371f7; }
 
-app-entry-view .body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 20px; }
+app-entry-view .body { flex: 1; min-height: var(--detail-body-min); overflow-y: auto; padding: 10px 12px 20px; }
 app-entry-view .c-h { margin: 18px 0 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 app-entry-view .comment { border: 1px solid var(--border); border-radius: 5px; margin-top: 6px; background: var(--panel); }
 app-entry-view .c-meta { padding: 4px 8px; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 11px; }

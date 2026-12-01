@@ -114,7 +114,6 @@ import { NoxService } from './nox.service';
   `,
   styleUrl: './new-project-panel.css',
   styles: `
-    :host { overflow-y: auto; }
     .err { color: var(--danger); font-size: 11px; margin: 0; }
     .muted { color: var(--muted); }
     p { margin: 0; }

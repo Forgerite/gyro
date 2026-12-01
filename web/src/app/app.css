@@ -67,7 +67,10 @@ h1 .mark .hub { fill: var(--ink); stroke: none; }
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  /* Each panel scrolls its own body, which keeps a minimum height (--detail-body-min). When the
+     dividers leave less than that plus the panel's header, the whole panel scrolls instead. */
+  --detail-body-min: 120px;
+  overflow: hidden auto;
 }
 .detail > * { flex: 1; }
 
