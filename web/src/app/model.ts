@@ -165,7 +165,7 @@ export interface Workspace {
 export type GyroStepStatus = 'pending' | 'done' | 'skipped' | 'failed';
 
 export interface GyroStep {
-  key: 'dev' | 'git' | 'prune' | 'lease' | 'gyro';
+  key: 'dev' | 'git' | 'prune' | 'lease' | 'gyro' | 'tests';
   label: string;
   /** Who does it: Gyro itself before the session starts, or the Claude session. */
   by: 'gyro' | 'claude';

@@ -12,10 +12,10 @@ const exec = promisify(execFile);
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const isWorktreeHome = (name) => /[.-]worktrees$/i.test(name);
 
-/** A new project's Gyro starting point: the ports module and the CLAUDE.md that tells sessions to use it. */
+/** A new project's Gyro starting point: the ports module, a Playwright config that writes reports Gyro can show, and the CLAUDE.md that tells sessions to use them. */
 const TEMPLATES = join(import.meta.dirname, 'templates');
 async function gyroFiles(path, name) {
-  await writeFile(join(path, 'ports.mjs'), await readFile(join(TEMPLATES, 'ports.mjs'), 'utf8'));
+  for (const f of ['ports.mjs', 'playwright.config.mjs']) await writeFile(join(path, f), await readFile(join(TEMPLATES, f), 'utf8'));
   await writeFile(join(path, 'CLAUDE.md'), (await readFile(join(TEMPLATES, 'CLAUDE.md'), 'utf8')).replace('{{name}}', name));
 }
 
@@ -28,6 +28,8 @@ dist/
 build/
 out/
 coverage/
+playwright-report/
+test-results/
 .angular/
 .next/
 
@@ -97,7 +99,7 @@ export async function checkProject({ codeRoot, mode, name }) {
  * scratch: new folder, git init, optional .gitignore, and an initial commit so the branch exists.
  * directory: git init in an existing folder (plus .gitignore if asked); its files stay uncommitted
  * so they can be reviewed and committed from the Git tab.
- * gyro (scratch only): start it as a Gyro project, with ports.mjs and CLAUDE.md in the first commit.
+ * gyro (scratch only): start it as a Gyro project, with ports.mjs, playwright.config.mjs and CLAUDE.md in the first commit.
  * remote: a new, empty GitHub repo's URL, added as origin. main is pushed to it straight away when it
  * has a commit, so it becomes the repo's default branch before any session branch can get there.
  */
@@ -115,7 +117,7 @@ export async function createProject({ codeRoot, mode, name, gitignore, gyro, rem
   }
   if (mode === 'scratch' && gyro) {
     await gyroFiles(path, name);
-    notes.push('Added ports.mjs and CLAUDE.md (Gyro project)');
+    notes.push('Added ports.mjs, playwright.config.mjs and CLAUDE.md (Gyro project)');
   }
   if (mode === 'scratch') {
     try {

@@ -42,7 +42,7 @@ import { OpenRequest } from './worktree-panel';
           }
         }
         @if (!p.closed && (!p.gyro || p.gyro.status === 'failed')) {
-          <button type="button" (click)="gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, and move the project onto Gyro's port leases">Convert to Gyro project</button>
+          <button type="button" (click)="gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, move the project onto Gyro's port leases, and turn on its Playwright reports">Convert to Gyro project</button>
         }
         <button type="button" (click)="open.emit({ action: 'code' })" title="Open repo in VS Code (c)">VS Code</button>
         <button type="button" (click)="open.emit({ action: 'explorer' })">Explorer</button>

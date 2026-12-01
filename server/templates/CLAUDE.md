@@ -13,3 +13,11 @@ This is a Gyro project: any number of its worktrees can run side by side. Every 
 | Service | Offset | Fallback |
 |---|---|---|
 | web (main app) | 0 | 3000 |
+
+## Tests
+
+Browser tests use Playwright, set up in `playwright.config.mjs`. Edit that file; don't add a `playwright.config.ts` or `.js` beside it, which Playwright would use instead.
+
+- Gyro's Tests tab shows Playwright's HTML report, so keep `reporter: [['list'], ['html', { open: 'never' }]]` for every run, not just in CI. `open: 'never'` matters: a report that opens itself keeps the command running.
+- Don't pass `--reporter` on the command line or in a script: it replaces the config's reporters, so no report is written.
+- Keep `playwright-report/` and `test-results/` out of git.

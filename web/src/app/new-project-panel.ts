@@ -108,8 +108,8 @@ function readLastOwner(): string | null {
         <span>
           Make it a Gyro project
           <span class="muted">
-            @if (mode() === 'scratch') { (adds ports.mjs and a CLAUDE.md Ports note, so every worktree gets its own ports) }
-            @else { (then Claude checks it and sets up the dev command and per-worktree ports where they're missing) }
+            @if (mode() === 'scratch') { (adds ports.mjs, a Playwright config and CLAUDE.md notes, so every worktree gets its own ports and test reports) }
+            @else { (then Claude checks it and sets up the dev command, per-worktree ports and test reports where they're missing) }
           </span>
         </span>
       </label>
