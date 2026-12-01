@@ -30,7 +30,8 @@ import { Workspace } from './model';
           <li>work out the dev command and set it here</li>
           <li>give every service the project runs its port from one leasing module, like task-management's</li>
           <li>take those ports from the block Gyro leases each worktree, unique on this machine</li>
-          <li>verify, add a Ports note to CLAUDE.md, and commit any changes on the <code>gyro</code> branch; if nothing needed changing, the worktree is removed</li>
+          <li>make every Playwright run write the HTML report the Tests tab shows, without opening a browser</li>
+          <li>verify, add Ports and Tests notes to CLAUDE.md, and commit any changes on the <code>gyro</code> branch; if nothing needed changing, the worktree is removed</li>
         </ul>
         <div class="actions">
           @if (error(); as e) { <span class="err" role="alert">{{ e }}</span> }

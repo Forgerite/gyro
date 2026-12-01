@@ -1427,6 +1427,7 @@ const server = createServer(async (req, res) => {
             ['prune', 'done', 'New project: no sessions'],
             ['lease', 'done', 'ports.mjs from the Gyro template'],
             ['gyro', 'done', 'ports.mjs reads GYRO_PORT_BASE, then a running Gyro; CLAUDE.md has the Ports section'],
+            ['tests', 'done', 'playwright.config.mjs from the Gyro template: every run writes the HTML report and never opens it'],
           ], 'Created as a Gyro project.');
           return send(res, 200, result);
         }

@@ -1,6 +1,7 @@
 // Gyro conversion: bring a project onto Gyro's conventions (dev command, git, no orphaned sessions,
-// per-worktree port leases wired into Gyro's machine-wide blocks). Gyro does the mechanical steps;
-// a Claude session does the rest in a worktree made for it and reports each step back here.
+// per-worktree port leases wired into Gyro's machine-wide blocks, Playwright reports Gyro can show).
+// Gyro does the mechanical steps; a Claude session does the rest in a worktree made for it and reports
+// each step back here.
 // Progress lives in SQLite (~/.claude/gyro/gyro.db) so it outlasts restarts and terminals.
 import { db } from './db.mjs';
 
@@ -13,6 +14,7 @@ export const GYRO_STEPS = [
   { key: 'prune', label: 'Orphaned sessions', by: 'gyro' },
   { key: 'lease', label: 'Port leasing', by: 'claude' },
   { key: 'gyro', label: 'Wired into Gyro ports', by: 'claude' },
+  { key: 'tests', label: 'Test reports', by: 'claude' },
 ];
 const STEP_KEYS = new Set(GYRO_STEPS.map((s) => s.key));
 const STEP_STATUS = new Set(['done', 'skipped', 'failed']);
@@ -69,10 +71,11 @@ function shape(row, steps) {
     sessionId: row.session_id ?? null,
     summary: row.summary ?? null,
     changed: row.changed === null || row.changed === undefined ? null : !!row.changed,
+    // A run is only done once every step was reported, so a step a done run lacks was added to the list since.
     steps: GYRO_STEPS.map(({ key, label, by }) => {
       const s = steps.find((x) => x.step === key);
       return { key, label, by, status: s?.status ?? 'pending', detail: s?.detail ?? null, at: s?.at ?? null };
-    }),
+    }).filter((s) => row.status !== 'done' || s.status !== 'pending'),
   };
 }
 
@@ -158,9 +161,17 @@ ${examples.map((e) => `   - ${e}`).join('\n')}
    If the resolver already does all of that, this step is already in place; check the CLAUDE.md note too. Inside the block each service has a fixed offset: 0 is the main app the dev command serves (the preview shows it), 1–49 other dev services, 50–99 test and e2e services.
    Add a short "Ports" section to the project's CLAUDE.md (create the file if there isn't one): the variables, the offset table, and how scripts get their ports.
 
-4. Verify. Run the dev command here and check the app answers on GYRO_PORT_BASE, and that its other services use their offsets. If you changed code, also run the unit tests, and the e2e suite if it's reasonably quick. Stop everything you started.
+4. Test reports (step "tests"). Gyro's Tests tab shows the newest Playwright HTML report in each worktree, so every Playwright run has to write one, and must not open it in a browser: that keeps the command running, which stalls a run Claude starts. Find every Playwright config in the repo (monorepos can have several). Each one's reporters must include the HTML one with open: 'never', on every run:
+     reporter: [['list'], ['html', { open: 'never' }]]
+   - Only in CI isn't enough (e.g. \`process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list'\`), and neither is a bare 'html', which opens itself when a test fails. Keep any other reporters and options the config has (github, junit, blob, an outputFolder), including ones that come from a preset such as Nx's.
+   - Gyro finds reports in folders with "report" in their name, such as the default playwright-report/ or Nx's dist/.playwright/…; move an outputFolder it would miss.
+   - \`--reporter\` on the command line replaces the config's reporters, so take it out of package scripts and other commands that run the tests locally. Leave CI workflows alone. Also remove anything that sets PLAYWRIGHT_HTML_OPEN to something other than never, since it overrides the config.
+   - Make sure git ignores the report and test-results folders.
+   Add a short "Tests" section to the project's CLAUDE.md with that reporter setting, why it's there, and not to pass \`--reporter\`. If the project doesn't use Playwright, don't install it or add a config: just add the section, so the setting is there from the start if Playwright is added later, and report the step done. If the configs (if any) and the section already say all this, this step is already in place.
 
-5. ${branch ? 'If you changed anything, commit it on this branch with a clear message. Then report' : 'Report'} that you've finished, with two or three sentences on what changed and anything left to do. Set "changed" to false if you changed nothing in the repo${branch ? ' (Gyro then removes this worktree and its branch once you go idle)' : ''}:
+5. Verify. Run the dev command here and check the app answers on GYRO_PORT_BASE, and that its other services use their offsets. If you changed code, also run the unit tests, and the e2e suite if it's reasonably quick. If you changed a Playwright config, run at least one test with it and check that it writes the report and the command exits by itself. Stop everything you started.
+
+6. ${branch ? 'If you changed anything, commit it on this branch with a clear message. Then report' : 'Report'} that you've finished, with two or three sentences on what changed and anything left to do. Set "changed" to false if you changed nothing in the repo${branch ? ' (Gyro then removes this worktree and its branch once you go idle)' : ''}:
   ${report({ done: true, changed: true, summary: '...' })}
    If you couldn't finish, report "done": false and say why in the summary.
 
