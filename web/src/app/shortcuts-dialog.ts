@@ -9,6 +9,7 @@ const GROUPS: readonly Group[] = [
     title: 'Anywhere',
     items: [
       { keys: [['Ctrl', '`']], what: 'Open the terminal dock, or leave it' },
+      { keys: [['Alt', 'N']], what: 'New issue, in any project linked to a GitHub Project' },
       { keys: [['Ctrl', 'Shift', '1–4']], what: 'Focus Workspaces, Details, Terminal or Preview' },
       { keys: [['?']], what: 'Show these shortcuts' },
     ],
@@ -39,7 +40,7 @@ const GROUPS: readonly Group[] = [
     items: [
       { keys: [['n']], what: 'Start a session in an empty worktree' },
       { keys: [['c']], what: 'Open in VS Code' },
-      { keys: [['Ctrl', 'Enter']], what: 'Commit from the diff, or send a ticket\'s prompt' },
+      { keys: [['Ctrl', 'Enter']], what: 'Commit from the diff, send a ticket\'s prompt, or create an issue' },
     ],
   },
   {

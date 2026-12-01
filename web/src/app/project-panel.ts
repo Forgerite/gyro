@@ -35,14 +35,14 @@ import { OpenRequest } from './worktree-panel';
       </div>
       <div class="actions">
         @if (!p.closed) {
-          <button type="button" class="primary" (click)="newing.set(true)" [attr.aria-expanded]="newing()" title="Start a session in a new worktree">New session</button>
+          <button type="button" class="primary" (click)="showOverview(); newing.set(true)" [attr.aria-expanded]="newing()" title="Start a session in a new worktree">New session</button>
           @if (p.nox?.repo) {
-            <button type="button" (click)="noxStarting.set(true); noxStarted.set(null)" [attr.aria-expanded]="noxStarting()"
+            <button type="button" (click)="showOverview(); noxStarting.set(true); noxStarted.set(null)" [attr.aria-expanded]="noxStarting()"
                     title="Pick a Backlog issue and move it to Ready for Analysis, where Nox Lumos picks it up">Start Lumos ticket</button>
           }
         }
         @if (!p.closed && (!p.gyro || p.gyro.status === 'failed')) {
-          <button type="button" (click)="gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, move the project onto Gyro's port leases, and turn on its Playwright reports">Convert to Gyro project</button>
+          <button type="button" (click)="showOverview(); gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, move the project onto Gyro's port leases, and turn on its Playwright reports">Convert to Gyro project</button>
         }
         <button type="button" (click)="open.emit({ action: 'code' })" title="Open repo in VS Code (c)">VS Code</button>
         <button type="button" (click)="open.emit({ action: 'explorer' })">Explorer</button>
@@ -61,7 +61,16 @@ import { OpenRequest } from './worktree-panel';
       }
     </header>
 
-    <div class="body">
+    <div class="tabs" role="tablist" aria-label="Project views">
+      <button type="button" role="tab" id="pt-overview" aria-controls="pt-panel" [attr.aria-selected]="tab() === 'overview'" (click)="showOverview()">Overview</button>
+      <button type="button" role="tab" id="pt-issues" [attr.aria-controls]="tab() === 'issues' ? 'pt-panel' : null" [attr.aria-selected]="tab() === 'issues'"
+              [disabled]="!!issuesOff()" [title]="issuesOff() ?? 'Issues on ' + p.github!.project!.title" (click)="api.projectTab.set('issues')">Issues</button>
+    </div>
+
+    <div class="body" role="tabpanel" id="pt-panel" [attr.aria-labelledby]="'pt-' + tab()">
+      @if (tab() === 'issues') {
+        <app-board-section [ws]="p" [now]="now()" (pick)="pick.emit($event)" />
+      } @else {
       @if (newing() && !p.closed) {
         <app-new-session [ws]="p" (started)="newing.set(false); started.emit($event)" (cancel)="newing.set(false)" />
       }
@@ -108,7 +117,7 @@ import { OpenRequest } from './worktree-panel';
 
       @if (p.github && !p.closed) {
         <app-pulls-section [ws]="p" [now]="now()" (pick)="pick.emit($event)" />
-        @if (p.github.project) { <app-board-section [ws]="p" [now]="now()" (pick)="pick.emit($event)" /> }
+      }
       }
     </div>
   `,
@@ -134,7 +143,21 @@ export class ProjectPanel {
   readonly noxStarting = signal(false);
   /** What the last start did, until dismissed. */
   protected readonly noxStarted = signal<NoxStarted | null>(null);
-  private readonly api = inject(DashboardService);
+  protected readonly api = inject(DashboardService);
+
+  /** Why the Issues tab is disabled; null when it isn't. */
+  protected readonly issuesOff = computed(() => {
+    const p = this.ws();
+    if (!p.github?.project) return 'Link a GitHub Project (under GitHub, in Overview) to see its issues';
+    return p.closed ? 'Reopen the project to see its issues' : null;
+  });
+  /** The chosen tab carries over between projects; those that can't show Issues fall back to Overview. */
+  protected readonly tab = computed(() => (this.issuesOff() ? 'overview' : this.api.projectTab()));
+
+  /** The forms the header buttons open are in Overview. */
+  protected showOverview(): void {
+    this.api.projectTab.set('overview');
+  }
 
   protected onNoxStarted(r: NoxStarted): void {
     this.noxStarting.set(false);

@@ -1,8 +1,10 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { DashboardService } from './dashboard.service';
 import { AgoPipe } from './ago.pipe';
 import { boardResource, branchFor } from './board-match';
 import { BoardItem, Workspace } from './model';
+import { NewIssueForm } from './new-issue';
+import { NewIssueService } from './new-issue.service';
 
 /** Long columns show this many until expanded. */
 const FIRST = 25;
@@ -10,16 +12,18 @@ const FIRST = 25;
 /** The linked GitHub Project, column by column, with entries tied to the worktrees working on them. */
 @Component({
   selector: 'app-board-section',
-  imports: [AgoPipe],
+  imports: [AgoPipe, NewIssueForm],
   template: `
     <div class="head">
       <h3 id="board-h">Board</h3>
       @if (ws().github?.project; as p) { <a class="sub" [href]="p.url" target="_blank" rel="noopener">{{ p.title }}</a> }
       <button type="button" class="link" (click)="fresh.set(fresh() + 1)" [disabled]="board.isLoading()">{{ board.isLoading() ? 'loading…' : 'refresh' }}</button>
-      @if (board.value(); as b) { @let ago = b.fetchedAt | ago: now(); <span class="when">{{ ago === 'now' ? 'just now' : 'as of ' + ago + ' ago' }}</span> }
+      @if (data(); as b) { @let ago = b.fetchedAt | ago: now(); <span class="when">{{ ago === 'now' ? 'just now' : 'as of ' + ago + ' ago' }}</span> }
+      <button #newBtn type="button" class="new" (click)="issues.patch(ws().path, { open: true })" [disabled]="drafting()">New issue</button>
     </div>
+    @if (drafting()) { <app-new-issue [ws]="ws()" [columns]="data()?.columns ?? []" (closed)="focusNew()" /> }
     @if (error(); as e) { <p class="err" role="alert">{{ e }}</p> }
-    @if (board.value(); as b) {
+    @if (data(); as b) {
       @if (b.truncated) { <p class="muted">Showing the first {{ shownCount() }} of {{ b.total }} entries.</p> }
       @for (col of b.columns; track col.name) {
         @let open = isOpen(col.name, col.done);
@@ -62,6 +66,13 @@ const FIRST = 25;
     }
   `,
   styleUrl: './gh-lists.css',
+  styles: `
+    .head { flex-wrap: wrap; }
+    .new { font-size: 11px; font-weight: 600; color: var(--bg); background: var(--accent); border: none; border-radius: 4px; padding: 2px 8px; margin-left: auto; white-space: nowrap; }
+    .head .when { margin-left: 0; }
+    .new:hover:not(:disabled) { filter: brightness(1.1); }
+    .new:disabled { opacity: 0.45; }
+  `,
 })
 export class BoardSection {
   readonly ws = input.required<Workspace>();
@@ -75,9 +86,20 @@ export class BoardSection {
   protected readonly fresh = signal(0);
   private readonly res = boardResource(this.ws, this.fresh);
   protected readonly board = this.res.board;
+  /** The board, or null while there's none to show (a failed resource's value() throws). */
+  protected readonly data = computed(() => (this.board.hasValue() ? this.board.value() : null));
+  protected readonly issues = inject(NewIssueService);
+  /** The new-issue form is open for this project. */
+  protected readonly drafting = computed(() => this.issues.draft(this.ws().path).open);
   protected readonly error = this.res.error;
   protected readonly repo = computed(() => this.ws().github?.repo.toLowerCase() ?? null);
-  protected readonly shownCount = computed(() => this.board.value()?.columns.reduce((n, c) => n + c.items.length, 0) ?? 0);
+  protected readonly shownCount = computed(() => this.data()?.columns.reduce((n, c) => n + c.items.length, 0) ?? 0);
+
+  private readonly newBtn = viewChild.required<ElementRef<HTMLButtonElement>>('newBtn');
+  /** The form closed: back to the button that opened it, once it's enabled again. */
+  protected focusNew(): void {
+    setTimeout(() => this.newBtn().nativeElement.focus());
+  }
 
   /** Open/closed per column, once you've toggled it; until then finished columns start closed. */
   private readonly toggled = signal<Record<string, boolean>>({});

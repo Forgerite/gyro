@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, inp
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
+import { isNewIssueKey } from './new-issue.service';
 
 const RECONNECT_MS = 1500;
 
@@ -61,6 +62,7 @@ export class TerminalView {
       const key = e.key.toLowerCase();
       if (e.ctrlKey && (e.code === 'Backquote' || key === '`')) return false; // app-level toggle
       if (e.ctrlKey && e.shiftKey && /^Digit[1-4]$/.test(e.code)) return false; // app-level quick layouts
+      if (isNewIssueKey(e)) return false; // app-level new-issue modal
       // Paste: xterm would send ^V and swallow the event. Let the browser fire a real paste,
       // which xterm forwards as bracketed paste. Dictation tools (e.g. Wispr Flow) insert this way.
       if ((e.ctrlKey && !e.altKey && key === 'v') || (e.shiftKey && key === 'insert')) return false;

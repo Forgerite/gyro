@@ -18,14 +18,14 @@ export function branchFor(it: BoardItem, ws: Workspace): string | null {
 }
 
 /**
- * The linked GitHub Project's board for `ws`, as a resource. `fresh` bumps skip the server's cache.
+ * The linked GitHub Project's board for `ws`, as a resource (idle while there's no `ws`). `fresh` bumps skip the server's cache.
  * Keyed on plain strings, so a new snapshot (a new ws object) doesn't refetch it. Call in an injection context.
  */
-export function boardResource(ws: Signal<Workspace>, fresh?: Signal<number>) {
+export function boardResource(ws: Signal<Workspace | null>, fresh?: Signal<number>) {
   const api = inject(DashboardService);
-  const path = computed(() => ws().path);
+  const path = computed(() => ws()?.path ?? '');
   const project = computed(() => {
-    const p = ws().github?.project;
+    const p = ws()?.github?.project;
     return p ? `${p.owner}/${p.number}` : null;
   });
   const board = httpResource<Board>(() => {

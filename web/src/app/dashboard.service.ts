@@ -39,6 +39,7 @@ export function workingEntries(files: ChangedFile[]): { file: string; view: Diff
 }
 
 export type PanelTab = 'session' | 'agent' | 'git' | 'pr';
+export type ProjectTab = 'overview' | 'issues';
 
 /** A header preset that gives one of the four quadrants most of the screen. */
 export type QuickLayout = 'tiles' | 'detail' | 'terminal' | 'preview';
@@ -71,6 +72,9 @@ export class DashboardService {
 
   /** Which view the worktree panel shows; remembered across worktrees and reloads. */
   readonly panelTab = signal<PanelTab>(loadPanelTab());
+
+  /** Which view the project panel shows. Kept here because opening a board entry replaces that panel. */
+  readonly projectTab = signal<ProjectTab>('overview');
 
   /** Terminal dock expanded, or collapsed to its tab strip. */
   readonly dockOpen = signal(load(DOCK_OPEN_KEY) !== 'false');

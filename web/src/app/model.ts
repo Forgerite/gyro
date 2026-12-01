@@ -650,6 +650,18 @@ export interface BoardEntry {
   commentCount: number;
 }
 
+/** POST /api/github/issues/create: the new issue, and how far it got onto the board. */
+export interface CreatedIssue {
+  number: number;
+  url: string;
+  /** Its entry on the board; null if it couldn't be added. */
+  entryId: string | null;
+  /** The Status column it was put in. */
+  status: string | null;
+  /** The issue exists, but adding it to the board didn't fully work. */
+  warning: string | null;
+}
+
 /** Which board entry the detail panel is showing: the project it belongs to, and the entry's id. */
 export interface EntryTarget {
   path: string;

@@ -8,9 +8,15 @@ const ENV = { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1
 /** owner/name, as GitHub allows them. */
 export const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 
-async function gh(args, timeout = 30_000) {
+/** Run gh. `input` goes to its stdin, for text too long for a command line (Windows caps it at 32,767 characters). */
+async function gh(args, timeout = 30_000, input = null) {
   try {
-    const { stdout } = await exec('gh', args, { env: ENV, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 });
+    const run = exec('gh', args, { env: ENV, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 });
+    if (input !== null) {
+      run.child.stdin?.on('error', () => {}); // gh quit before reading it all: its exit says why
+      run.child.stdin?.end(input);
+    }
+    const { stdout } = await run;
     return stdout;
   } catch (e) {
     if (e.code === 'ENOENT') throw new Error('The GitHub CLI (gh) is not installed or not on PATH');
@@ -23,6 +29,9 @@ async function gh(args, timeout = 30_000) {
   }
 }
 const ghJson = async (args) => JSON.parse(await gh(args));
+/** A GraphQL request sent on stdin, so its variables can be any length. Returns its data. */
+const graphql = async (query, variables) =>
+  JSON.parse(await gh(['api', 'graphql', '--input', '-'], 30_000, JSON.stringify({ query, variables }))).data;
 
 /** "owner/name" from a github.com remote URL (ssh, scp-style or https), or null. */
 export function repoFromUrl(url) {
@@ -502,6 +511,61 @@ export async function moveEntry(project, id, optionId) {
     updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){ projectV2Item{ id } } }`;
   await ghJson(['api', 'graphql', '-f', `query=${mutation}`, '-f', `p=${e.projectId}`, '-f', `i=${e.id}`, '-f', `f=${e.fieldId}`, '-f', `o=${optionId}`]);
   return { ...e, statusId: optionId, updatedAt: Date.now() };
+}
+
+// ---------- a new issue, on the board ----------
+
+const NEW_ISSUE_QUERY = `query($ro:String!,$rn:String!,$o:String!,$n:Int!){
+  repository(owner:$ro,name:$rn){ id hasIssuesEnabled }
+  repositoryOwner(login:$o){ ... on ProjectV2Owner { projectV2(number:$n){ id viewerCanUpdate
+    field(name:"Status"){ ... on ProjectV2SingleSelectField { id options{ id name } } } } } }
+}`;
+
+/**
+ * Open an issue in `repo` and put it on `project` in the `status` column (an option id; null for the
+ * board's first unfinished one). Everything that can be checked is checked first. Once the issue
+ * exists this doesn't throw, or trying again would open a second one: a card that couldn't be added
+ * or placed is reported in `warning`, with `entryId` null if there's no card.
+ */
+export async function createIssue({ repo, project: board }, { title, body, status }) {
+  if (!REPO.test(repo ?? '')) throw new Error('Bad repo');
+  const [ro, rn] = repo.split('/');
+  const d = await graphql(NEW_ISSUE_QUERY, { ro, rn, o: board.owner, n: board.number });
+  const p = d.repositoryOwner?.projectV2;
+  if (!d.repository) throw new Error(`${repo} wasn't found on GitHub`);
+  if (!d.repository.hasIssuesEnabled) throw new Error(`Issues are turned off in ${repo}`);
+  if (!p) throw new Error(`Project #${board.number} of ${board.owner} wasn't found`);
+  if (!p.viewerCanUpdate) throw new Error("You can't add issues to this GitHub Project");
+  const options = p.field?.options ?? [];
+  const col = status ? options.find((o) => o.id === status) : (options.find((o) => !DONE.test(o.name)) ?? null);
+  if (col === undefined) throw new Error('No such Status column');
+
+  const made = await graphql(
+    'mutation($r:ID!,$t:String!,$b:String!){ createIssue(input:{repositoryId:$r,title:$t,body:$b}){ issue{ id number url } } }',
+    { r: d.repository.id, t: title, b: body },
+  );
+  const issue = made.createIssue.issue;
+  const result = { number: issue.number, url: issue.url, entryId: null, status: null, warning: null };
+  try {
+    const added = await graphql(
+      'mutation($p:ID!,$c:ID!){ addProjectV2ItemById(input:{projectId:$p,contentId:$c}){ item{ id } } }',
+      { p: p.id, c: issue.id },
+    );
+    result.entryId = added.addProjectV2ItemById.item.id;
+  } catch (e) {
+    return { ...result, warning: `It couldn't be added to the board: ${e.message}` };
+  }
+  if (!col) return result;
+  try {
+    await graphql(
+      `mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){
+        updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){ projectV2Item{ id } } }`,
+      { p: p.id, i: result.entryId, f: p.field.id, o: col.id },
+    );
+    return { ...result, status: col.name };
+  } catch (e) {
+    return { ...result, warning: `It's on the board, but couldn't be put in ${col.name}: ${e.message}` };
+  }
 }
 
 /**
