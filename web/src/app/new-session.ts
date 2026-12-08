@@ -76,7 +76,7 @@ export function suggestName(it: BoardItem): string {
       <label class="field">
         <span class="lbl">Name</span>
         <input type="text" [formField]="f.name" autocomplete="off" spellcheck="false" placeholder="e.g. 123-fix-login"
-               [attr.aria-invalid]="nameBad()" aria-describedby="ns-name-help" (input)="named = true" />
+               [attr.aria-invalid]="nameBad()" aria-describedby="ns-name-help" (input)="typedName($event)" />
       </label>
       <p id="ns-name-help" class="help" [class.bad]="nameBad()">
         @if (nameBad()) { Letters, numbers, dot, dash or underscore, starting with a letter or number. }
@@ -167,6 +167,18 @@ export class NewSessionForm {
 
   protected branchOf(it: BoardItem): string | null {
     return branchFor(it, this.ws());
+  }
+
+  /** Typed or pasted into the name field: spaces become hyphens as they go in, keeping the caret where it was. */
+  protected typedName(ev: Event): void {
+    this.named = true;
+    const el = ev.target as HTMLInputElement;
+    if (!/\s/.test(el.value)) return;
+    const caret = el.selectionStart;
+    const name = el.value.replace(/\s/g, '-');
+    this.model.update((m) => ({ ...m, name }));
+    el.value = name;
+    if (caret !== null) el.setSelectionRange(caret, caret);
   }
 
   protected pick(it: BoardItem | null): void {
