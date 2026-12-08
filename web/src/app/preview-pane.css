@@ -127,7 +127,34 @@ app-test-report { flex: 1; min-height: 0; }
 /* Replaying a recorded run */
 select.replays { flex: 0 1 auto; max-width: 40%; margin-right: 4px; }
 app-recording-player { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.stage { flex: 1; min-height: 0; position: relative; }
+.body { flex: 1; min-height: 0; display: flex; }
+.stage { flex: 1; min-width: 0; position: relative; }
+/* The suites and tests of the run, beside the video. */
+.tests { flex: none; width: clamp(160px, 28%, 300px); overflow: auto; border-right: 1px solid var(--border); background: var(--panel); padding: 4px 0; font-size: 11px; }
+.tests ul { list-style: none; margin: 0; padding: 0; }
+.tests ul ul { padding-left: 10px; }
+.tests .node {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: var(--text-2);
+  background: none;
+  border: none;
+  border-radius: 3px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.tests .node .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tests .node:not(.test) .name { font-weight: 600; }
+.tests .node .at { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tests .node:hover { color: var(--text); background: var(--hover); }
+.tests .node.current { color: var(--text); }
+.tests .node.test.current { background: var(--selected); }
+.tests .node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.controls button[aria-pressed='true'] { color: var(--text); }
 .controls { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-top: 1px solid var(--border); background: var(--panel-2); }
 .controls button {
   font: inherit;
@@ -147,8 +174,31 @@ app-recording-player { position: absolute; inset: 0; display: flex; flex-directi
 .track { flex: 1; min-width: 60px; position: relative; display: flex; align-items: center; margin: 0 6px; }
 .track input[type='range'] { flex: 1; width: 100%; margin: 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
 .track input[type='range']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Where each test starts. */
-.mark { position: absolute; top: -3px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: var(--muted); pointer-events: none; }
+/* Where each test starts: a thin tick with a wider hit area, in a strip above the slider so they don't catch its drags. */
+.track { padding-top: 9px; }
+.marks { position: absolute; top: 0; left: 0; right: 0; height: 11px; }
+.mark { position: absolute; top: 0; width: 9px; height: 11px; margin-left: -4.5px; padding: 0; border: none; background: none; cursor: pointer; }
+.mark::before { content: ''; position: absolute; left: 3.5px; bottom: 0; width: 2px; height: 8px; border-radius: 1px; background: var(--muted); }
+.mark:hover::before { background: var(--text); height: 11px; }
+.tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  max-width: min(480px, 100%);
+  width: max-content;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-2);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.tip .leaf { color: var(--text); font-weight: 600; }
+.tip .sep { margin: 0 4px; color: var(--muted); }
+.tip .at { margin-left: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .time { font-size: 11px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; margin: 0 4px; }
 
 /* Full view: the pane covers the whole dashboard. Fixed, not moved, so the page in the frame keeps its state. */
