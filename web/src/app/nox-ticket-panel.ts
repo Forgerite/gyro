@@ -18,23 +18,26 @@ import { NoxConclusion, NoxRun, NoxTicket, NoxTicketDetail, NoxTicketStatus, Wor
     @let d = detail();
     @let head = d?.ticket;
     <header>
-      <h2>
+      <nav class="crumb" aria-label="Breadcrumb">
         <button type="button" class="link up" (click)="up.emit()" title="Back to project (u)">{{ ws().name }}</button>
-        <span class="sep" aria-hidden="true">›</span>
-        <span class="title">#{{ t?.number ?? head?.number }} <span class="branch">Nox Lumos ticket</span></span>
+        <span aria-hidden="true">›</span><span>Nox Lumos ticket</span>
+      </nav>
+      <div class="head">
+        <h2>#{{ t?.number ?? head?.number }}</h2>
+        @if (ws().nox?.server?.name; as name) { <span class="branch">{{ name }}</span> }
         <span class="acts">
           @if (lumosUrl(); as url) {
-            <a class="act" [href]="url" target="_blank" rel="noopener" [title]="'Open on ' + ws().nox!.server.name + ' (Enter)'">
+            <a class="btn ghost sm" [href]="url" target="_blank" rel="noopener" [title]="'Open on ' + ws().nox!.server.name + ' (Enter)'">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5h-9v-9H6" /></svg>Lumos
             </a>
           }
           @if (t?.url ?? head?.url; as url) {
-            <a class="act" [href]="url" target="_blank" rel="noopener" title="Open the issue on GitHub">
+            <a class="btn ghost sm" [href]="url" target="_blank" rel="noopener" title="Open the issue on GitHub">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5h-9v-9H6" /></svg>GitHub
             </a>
           }
         </span>
-      </h2>
+      </div>
     </header>
 
     <section class="session" [class]="state()" aria-label="Ticket">
@@ -166,11 +169,11 @@ import { NoxConclusion, NoxRun, NoxTicket, NoxTicketDetail, NoxTicketStatus, Wor
           placeholder="Comment on the issue, or ask Lumos to do something with it…"
         ></textarea>
         <div class="compose-acts">
-          <button type="button" class="cta" (click)="sendPrompt()" [disabled]="!canSendPrompt()"
+          <button type="button" class="btn primary sm" (click)="sendPrompt()" [disabled]="!canSendPrompt()"
                   [title]="promptTitle()">
             {{ sending() === 'prompt' ? 'Sending…' : 'Ask Lumos' }}
           </button>
-          <button type="button" class="act" (click)="sendComment()" [disabled]="!draft().trim() || sending() !== null"
+          <button type="button" class="btn secondary sm" (click)="sendComment()" [disabled]="!draft().trim() || sending() !== null"
                   title="Post on the GitHub issue as you (gh). In Analysis and Solutioning, Lumos reads it and runs again.">
             {{ sending() === 'comment' ? 'Posting…' : 'Comment' }}
           </button>

@@ -16,6 +16,9 @@ if (!watch) {
   process.env.GYRO_STATIC = fileURLToPath(new URL('../web/dist/web/browser', import.meta.url));
   await import('../server/index.mjs');
 } else {
+  // ng serve owns the web port here. An inherited GYRO_STATIC (from a Gyro this was started in) would have
+  // the API serve some other build on that port too, on 127.0.0.1, where the browser finds it first.
+  delete process.env.GYRO_STATIC;
   const { result } = concurrently(
     [
       { command: 'npm run api', name: 'api', prefixColor: 'yellow' },
