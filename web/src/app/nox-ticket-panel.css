@@ -1,5 +1,5 @@
 :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-a.act { text-decoration: none; }
+a.btn { text-decoration: none; }
 /* No ticket on the tile (it left Lumos's stages): a dashed band, like a closed session. */
 .none .band { border-style: dashed; }
 .none .dot { background: transparent; border: 1.5px dashed var(--quiet); box-sizing: border-box; }
@@ -11,11 +11,17 @@ footer .link:disabled { opacity: 0.6; cursor: default; }
 h4 { margin: 6px 0 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
 h4 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 
+/* Lumos's labels ("lumos moved it on · 3m ago") are too long for the session panel's role column:
+   here the label sits above its text, in a padded box. */
+/* One scroller, the conversation: no capped boxes scrolling inside it (runs collapse instead). */
+.convo .msg { max-height: none; overflow: visible; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--panel); }
+.prompt .msg.user { padding: var(--space-2) var(--space-3); }
+
 /* The newest run's decision, up top: what Lumos did last. */
-.concl { border-left: 2px solid var(--quiet); }
+.concl { border-left: 2px solid var(--line-strong); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 .concl strong { color: var(--text); font-weight: 600; }
 .concl.failed { border-left-color: var(--danger); }
-.concl .comment { margin-top: 6px; max-height: 240px; overflow-y: auto; }
+.concl .comment { margin-top: 6px; }
 
 .run { border: 1px solid var(--border); border-radius: 5px; background: var(--panel); }
 .run > summary {
@@ -43,9 +49,8 @@ h4 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .run-body .msg { background: var(--bg); }
 .run-body .note { margin: 0; }
 .prompt > summary { cursor: pointer; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prompt .msg.user { margin-top: 4px; max-height: 320px; }
+.prompt .msg.user { margin-top: 4px; }
 .who.inline { display: inline; margin: 0 4px 0 0; }
-.reply { max-height: 360px; overflow-y: auto; }
 .reply.failed { border-left: 2px solid var(--danger); }
 .reply.pending { color: var(--muted); font-style: italic; }
 
@@ -59,9 +64,6 @@ h4 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .status-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .status-pick:disabled { opacity: 0.6; }
 .facts dd { flex-wrap: wrap; }
-
-/* A prompt someone asked, at the top of its run. */
-.msg.asked { max-height: 200px; }
 
 /* Talk to the ticket: comment on GitHub, or a one-off prompt to Lumos. */
 .compose { flex: none; display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
@@ -79,8 +81,6 @@ h4 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 }
 .compose textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .compose-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.compose-acts .act { padding: 4px 12px; font-size: 12px; }
-.compose-acts .act:disabled { opacity: 0.5; cursor: default; }
 .compose-acts .hint { margin-left: auto; }
 .compose-acts .hint a { color: var(--accent); }
 kbd { font: inherit; font-size: 10px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; }

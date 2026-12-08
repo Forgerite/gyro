@@ -19,5 +19,8 @@ export function childEnv() {
   for (const key of Object.keys(env)) {
     if (SESSION_MARKERS.has(key) || /^CLAUDE_CODE_(SESSION|MESSAGING)_/.test(key)) delete env[key];
   }
+  // `npm run serve` points GYRO_STATIC at this checkout's built dashboard. A Gyro started in one of our
+  // terminals (a worktree's `npm run dev`) would inherit it and serve this checkout's build on its own port.
+  delete env.GYRO_STATIC;
   return env;
 }
