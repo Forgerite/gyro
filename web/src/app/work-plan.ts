@@ -28,7 +28,6 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
         <!-- One bracket per macro under its half of the track: Ship it ends commit…PR, Land it ends merge…archive. -->
         <div class="phases" [style.grid-template-columns]="'repeat(' + (shipSteps().length + landSteps().length) + ', minmax(0, 1fr))'">
           <div class="phase ship" [class.due]="canShip && !shipOff" [style.grid-column]="'1 / span ' + shipSteps().length">
-            <span class="label">Ship</span>
             <button type="button" class="btn sm" [class.primary]="canShip && !shipOff" [class.secondary]="!(canShip && !shipOff)"
                     (click)="api.ship(w.path)" [disabled]="shipOff"
                     [title]="!canShip ? 'Shipped: the PR is open'
@@ -39,7 +38,6 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
             </button>
           </div>
           <div class="phase land" [class.due]="!landOff" [style.grid-column]="(shipSteps().length + 1) + ' / span ' + landSteps().length">
-            <span class="label">Land</span>
             @if (p.stage !== 'done') {
               <button type="button" class="btn sm" [class.primary]="!landOff" [class.secondary]="landOff"
                       (click)="landing.set(true)" [disabled]="landOff"
@@ -83,11 +81,9 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
     .plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); background: var(--ground-0); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); }
     /* Same column widths as the track (each step is one equal share), so a bracket sits under its own steps. */
     .phases { display: grid; }
-    .phase { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0 0; border-top: 2px solid var(--line); margin-right: var(--space-2); min-width: 0; }
+    .phase { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0 0; border-top: 2px solid var(--line); margin-right: var(--space-2); min-width: 0; }
     .phase.land { margin-right: 0; }
     .phase.due { border-top-color: var(--ink); }
-    .phase .label { flex: 1; }
-    .phase.due .label { color: var(--ink); }
     .done-note { font-size: 12px; color: var(--go-ink); }
     .blocked { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 12px; color: var(--danger-ink); overflow-wrap: anywhere; }
     .macro { display: grid; gap: 4px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--ground-1); }

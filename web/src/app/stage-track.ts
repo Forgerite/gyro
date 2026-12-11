@@ -54,10 +54,10 @@ export class StageStrip {
       @for (s of plan().steps; track s.key; let i = $index) {
         <li [class]="marks()[i]" [attr.aria-current]="marks()[i] === 'current' ? 'step' : null">
           <span class="pip" aria-hidden="true"></span>{{ s.label }}
-          <span class="detail" [title]="s.detail ?? ''">{{ s.detail ?? ' ' }}</span>
+          <span class="detail" [title]="s.detail ?? ''">{{ s.short }}@if (s.detail) { <span class="sr-only">: {{ s.detail }}</span> }</span>
           @if (runnable()?.has(s.key)) {
             <button type="button" class="run" (click)="run.emit(s.key)" [disabled]="runDisabled()"
-                    [title]="'Run just this step: ' + s.label">{{ runLabel(s.key) }}</button>
+                    [title]="runTitle(s.key)">{{ runLabel(s.key) }}</button>
           }
         </li>
       }
@@ -79,13 +79,16 @@ export class StageStrip {
     li.blocked .pip { border-color: var(--danger); background: var(--danger); border-radius: var(--radius-sm); transform: rotate(45deg) scale(.85); }
     li.skipped { text-decoration: line-through; }
     .run {
-      align-self: flex-start; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin-top: 2px;
+      align-self: flex-start; display: inline-flex; align-items: center; height: 20px; padding: 0 4px; margin-top: 2px;
       border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: none; color: var(--ink);
-      font: 500 11px/1 var(--font-sans); cursor: pointer; white-space: nowrap; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis;
+      font: 500 11px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
     }
+    /* The last column's button grows leftward, staying inside the card (Remove, beside it, never has one). */
+    li:last-child .run { align-self: flex-end; }
     .run:hover:not(:disabled) { background: var(--ground-2); }
     .run:disabled { opacity: .45; cursor: default; }
-    .detail { font: 400 11px/14px var(--font-mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; font-weight: 400; text-decoration: none; }
+    .detail { font: 400 11px/14px var(--font-sans); color: var(--ink-3); padding-right: 6px; overflow-wrap: anywhere; text-decoration: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `,
 })
 export class StageTrack {
@@ -96,8 +99,21 @@ export class StageTrack {
   /** Run one step by key. */
   readonly run = output<string>();
 
+  /** One short verb, to fit a seventh of the panel; the tooltip says what it does. */
   protected runLabel(key: string): string {
-    return ({ commit: 'Compose', sync: 'Rebase', push: 'Push', pr: 'Create PR', merge: 'Merge', teardown: 'Remove', archive: 'Archive' } as Record<string, string>)[key] ?? 'Run';
+    return ({ commit: 'Commit', sync: 'Rebase', push: 'Push', pr: 'Open', merge: 'Merge', teardown: 'Remove', archive: 'Archive' } as Record<string, string>)[key] ?? 'Run';
+  }
+
+  protected runTitle(key: string): string {
+    return ({
+      commit: 'Stage everything and commit, with a message Claude writes',
+      sync: 'Rebase onto the base branch',
+      push: 'Push the branch',
+      pr: 'Open a pull request',
+      merge: 'Merge the pull request',
+      teardown: 'Remove the worktree',
+      archive: 'Archive the session',
+    } as Record<string, string>)[key] ?? 'Run just this step';
   }
   protected readonly marks = computed(() => marks(this.plan()));
   protected readonly stage = computed(() => STAGE_LABEL[this.plan().stage].toLowerCase());
