@@ -84,10 +84,10 @@ function cleanPrompt(prompt) {
 
 /**
  * Start claude in `path`, resuming `sessionId` or starting a new session with a known id, optionally
- * opening on `prompt` as the first message. The project's dev server (`devCmd`, if it has one)
- * starts alongside.
+ * opening on `prompt` as the first message. `system` is appended to claude's system prompt (Gyro's
+ * brief), so it holds on resume too. The project's dev server (`devCmd`, if it has one) starts alongside.
  */
-export function startTerm(path, sessionId, devCmd = null, prompt = null) {
+export function startTerm(path, sessionId, devCmd = null, prompt = null, system = null) {
   const existing = findTerm(path);
   if (existing && !existing.exited) {
     throw Object.assign(new Error('A terminal is already running in this worktree'), { status: 409 });
@@ -96,7 +96,12 @@ export function startTerm(path, sessionId, devCmd = null, prompt = null) {
   // A session can open on a first message (e.g. the issue it's for). claude.exe gets it as one
   // argument (node-pty quotes it), so line breaks and quotes survive; other control characters don't.
   const first = cleanPrompt(prompt);
-  const args = [...(sessionId ? ['--resume', sessionId] : ['--session-id', id]), ...(first ? [first] : [])];
+  const brief = cleanPrompt(system);
+  const args = [
+    ...(sessionId ? ['--resume', sessionId] : ['--session-id', id]),
+    ...(brief ? ['--append-system-prompt', brief] : []),
+    ...(first ? [first] : []),
+  ];
   // The worktree's port block: whatever claude starts (tests, a second stack) inherits it.
   const term = spawnTerm(CLAUDE, args, path, { path, sessionId: id, resumed: !!sessionId, devCommand: devCmd }, portEnv(path));
   terms.set(norm(path), term);

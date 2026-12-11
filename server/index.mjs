@@ -14,6 +14,7 @@ import { findReports, serveReport } from './reports.mjs';
 import { attachLiveSocket } from './live.mjs';
 import { listRecordings, readFrame, recordingIndex } from './recordings.mjs';
 import { leasePorts, loadExcludedPorts, portsOf, releasePorts } from './ports.mjs';
+import { sessionBrief } from './brief.mjs';
 import { allGyro, finishGyro, gyroBrief, gyroOf, noteGyro, recordGyro, reportStep, startGyro } from './gyro.mjs';
 import { STEP_KEYS, addConversations, allWork, createWork, finishMacro, reportMacroStep, setIssueIfEmpty, setPr, setWorkStatus, startMacro, workOf } from './work.mjs';
 import { evaluatePlan } from './plan.mjs';
@@ -841,7 +842,8 @@ async function convertToGyro(path) {
     done: done.map((d) => d.detail), examples, dev: ws.dev,
   });
   // No dev server yet: working out the right one is the session's first step.
-  const term = startTerm(worktree, undefined, null, prompt);
+  const system = briefFor({ path: worktree, repo: ws.path, isMain: !branch, branch, git: { trunk: base } }, null);
+  const term = startTerm(worktree, undefined, null, prompt, system);
   startGyro(ws.path, { worktree, sessionId: term.sessionId });
   for (const d of done) reportStep(ws.path, d.step, 'done', d.detail);
   return { worktree, terms: listTerms(), gyro: gyroOf(ws.path) };
@@ -933,6 +935,24 @@ function devFor(target) {
   return set !== undefined ? set || null : detectDev(target.path);
 }
 
+/** Gyro's brief for a session in `target` (a worktree or a loose session's folder): see brief.mjs. */
+function briefFor(target, dev) {
+  const repo = target.repo ?? target.path;
+  const { session } = workOf(target.path);
+  return sessionBrief({
+    gyroUrl: `http://127.0.0.1:${PORT}`,
+    worktree: target.path,
+    repo,
+    isMain: !!target.isMain,
+    loose: !!target.loose,
+    branch: target.branch ?? session?.branch ?? null,
+    base: session?.base ?? target.git?.baseRef ?? target.git?.trunk ?? null,
+    gyroSession: session?.origin === 'wizard' && session.status === 'active',
+    github: !!getGithub(repo),
+    dev,
+  });
+}
+
 /** What a session is told when its PR's checks fail. One paragraph, so it reads as typed, not pasted. */
 function fixPrompt(pr) {
   const failing = pr.checks.filter((c) => c.result === 'fail').map((c) => (c.workflow ? `${c.workflow} / ${c.name}` : c.name));
@@ -962,7 +982,8 @@ async function fixPr(wt, number) {
     const where = top.live.entrypoint === 'claude-desktop' ? 'Claude Desktop' : 'another terminal';
     throw httpError(409, `This worktree's session is open in ${where}; tell it there, or close it first`);
   }
-  startTerm(wt.path, top?.id, devFor(wt), prompt);
+  const dev = devFor(wt);
+  startTerm(wt.path, top?.id, dev, prompt, briefFor(wt, dev));
   return { terms: listTerms(), how: top ? 'resumed' : 'started' };
 }
 
@@ -982,7 +1003,10 @@ async function termAction({ action, path, sessionId, prompt, entry, number, id }
     const e = await projectEntry(project, entry).catch((err) => { throw httpError(502, err.message); });
     prompt = entryBrief(e);
   }
-  if (action === 'start') return startTerm(wt.path, sessionId, devFor(wt), prompt), { terms: listTerms() };
+  if (action === 'start') {
+    const dev = devFor(wt);
+    return startTerm(wt.path, sessionId, dev, prompt, briefFor(wt, dev)), { terms: listTerms() };
+  }
   if (action === 'close') return closeTerm(wt.path), { terms: listTerms() };
   if (action === 'fix-pr') return fixPr(wt, number);
   // The dev server beside a dock session: restart it after it stops, or stop it.
