@@ -11,7 +11,9 @@ import { NoxSection } from './nox-section';
 import { NoxStartForm, NoxStarted } from './nox-start';
 import { PullsSection } from './pulls-section';
 import { WtFlags } from './wt-flags';
-import { Session, Workspace, sessionState } from './model';
+import { Workspace, Worktree, sessionState } from './model';
+
+type Ring = 'working' | 'waiting' | 'failing' | 'ready' | 'idle';
 import { OpenRequest } from './worktree-panel';
 
 @Component({
@@ -20,37 +22,45 @@ import { OpenRequest } from './worktree-panel';
   template: `
     @let p = ws();
     <header>
-      <div class="kind">Project</div>
-      <h2>{{ p.name }}</h2>
-      <div class="path">{{ p.path }}</div>
-      <div class="stats">
-        <span>{{ p.worktrees.length }} worktree{{ p.worktrees.length === 1 ? '' : 's' }}</span>
+      <!-- One line, like a worktree's: the project's name and its shortcuts. -->
+      <div class="head">
+        <h2>{{ p.name }}</h2>
+        <span class="acts">
+          <button type="button" class="btn ghost sm" (click)="open.emit({ action: 'code' })" title="Open repo in VS Code (c)" aria-label="Open in VS Code" aria-keyshortcuts="c">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" /></svg>
+          </button>
+          <button type="button" class="btn ghost sm" (click)="open.emit({ action: 'explorer' })" [title]="'Open folder: ' + p.path" aria-label="Open folder">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5v8h13v-6.5h-6.5l-1.5-1.5z" /></svg>
+          </button>
+        </span>
+      </div>
+      <div class="path" [title]="p.path">{{ p.path }}</div>
+      <div class="facts-row">
+        <span class="chip">{{ p.worktrees.length }} worktree{{ p.worktrees.length === 1 ? '' : 's' }}</span>
         @if (!p.closed) {
-          @if (stats().busy) { <span class="busy-t">{{ stats().busy }} working</span> }
-          @if (stats().waiting) { <span class="waiting-t">{{ stats().waiting }} on you</span> }
+          @if (stats().busy) { <span class="chip busy-t">{{ stats().busy }} working</span> }
+          @if (stats().waiting) { <span class="chip waiting-t">{{ stats().waiting }} on you</span> }
         }
-        @if (stats().dirty) { <span class="dirty">● {{ stats().dirty }} uncommitted</span> }
-        @if (stats().unmerged) { <span class="unmerged">◆ {{ stats().unmerged }} unmerged</span> }
-        <span>active {{ p.lastActivity | ago: now() }}</span>
+        @if (stats().dirty) { <span class="chip dirty">{{ stats().dirty }} uncommitted</span> }
+        @if (stats().unmerged) { <span class="chip">{{ stats().unmerged }} unmerged</span> }
+        <span class="active">active {{ p.lastActivity | ago: now() }}</span>
       </div>
       <div class="actions">
         @if (!p.closed) {
-          <button type="button" class="primary" (click)="showOverview(); newing.set(true)" [attr.aria-expanded]="newing()" title="Start a session in a new worktree">New session</button>
+          <button type="button" class="btn primary sm" (click)="showOverview(); newing.set(true)" [attr.aria-expanded]="newing()" title="Start a session in a new worktree">New session</button>
           @if (p.nox?.repo) {
-            <button type="button" (click)="showOverview(); noxStarting.set(true); noxStarted.set(null)" [attr.aria-expanded]="noxStarting()"
+            <button type="button" class="btn secondary sm" (click)="showOverview(); noxStarting.set(true); noxStarted.set(null)" [attr.aria-expanded]="noxStarting()"
                     title="Pick a Backlog issue and move it to Ready for Analysis, where Nox Lumos picks it up">Start Lumos ticket</button>
           }
         }
         @if (!p.closed && (!p.gyro || p.gyro.status === 'failed')) {
-          <button type="button" (click)="showOverview(); gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, move the project onto Gyro's port leases, and turn on its Playwright reports">Convert to Gyro project</button>
+          <button type="button" class="btn secondary sm" (click)="showOverview(); gyroing.set(true)" [attr.aria-expanded]="gyroing()" title="Set the dev command, archive orphaned sessions, move the project onto Gyro's port leases, and turn on its Playwright reports">Convert to Gyro project</button>
         }
-        <button type="button" (click)="open.emit({ action: 'code' })" title="Open repo in VS Code (c)">VS Code</button>
-        <button type="button" (click)="open.emit({ action: 'explorer' })">Explorer</button>
         <span class="spacer"></span>
         @if (p.closed) {
-          <button type="button" (click)="closeProject.emit(false)" title="Show its worktrees and sessions again">Reopen project</button>
+          <button type="button" class="btn secondary sm" (click)="closeProject.emit(false)" title="Show its worktrees and sessions again">Reopen project</button>
         } @else {
-          <button type="button" class="close-btn" (click)="closeProject.emit(true)" title="Collapse it, stop its dock terminals, move it to the end">Close project</button>
+          <button type="button" class="btn ghost sm close-btn" (click)="closeProject.emit(true)" title="Collapse it, stop its dock terminals, move it to the end">Close project</button>
         }
       </div>
       @if (p.closed) {
@@ -98,8 +108,8 @@ import { OpenRequest } from './worktree-panel';
           @for (wt of p.worktrees; track wt.path) {
             @let s = wt.sessions[0];
             <li>
-              <button type="button" [class]="'wt ' + stateOf(s)" [class.live]="!!s?.live" (click)="pick.emit(wt.path)">
-                <span class="dot" role="img" [attr.aria-label]="stateOf(s)"></span>
+              <button type="button" class="wt" (click)="pick.emit(wt.path)">
+                <span [class]="'ring sm ' + ringOf(wt)" role="img" [attr.aria-label]="ringLabel[ringOf(wt)]"></span>
                 <span class="wt-name">
                   {{ wt.name }}
                   @if (wt.branch && wt.branch !== wt.name) { <span class="branch">{{ wt.branch }}</span> }
@@ -182,7 +192,17 @@ export class ProjectPanel {
   });
 
 
-  protected stateOf(s: Session | undefined) {
-    return sessionState(s);
+  /** The row's StateRing, as on the worktree's own panel: waiting and working first, then failing, then ready, else idle. */
+  protected ringOf(w: Worktree): Ring {
+    const state = this.api.worktreeState(w);
+    if (state === 'busy') return 'working';
+    if (state === 'waiting') return 'waiting';
+    if (w.pr?.checks === 'fail' || w.work?.plan?.badges.includes('blocked')) return 'failing';
+    const stage = w.work?.plan?.stage;
+    if (stage === 'ready-to-ship' || stage === 'ready-to-land' || stage === 'done') return 'ready';
+    return 'idle';
   }
+  protected readonly ringLabel: Record<Ring, string> = {
+    working: 'Claude is working', waiting: 'Waiting on you', failing: 'Failing or blocked', ready: 'Ready', idle: 'Idle',
+  };
 }

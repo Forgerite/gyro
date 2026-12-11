@@ -61,8 +61,9 @@ import { Workspace } from './model';
             <button type="button" class="link" (click)="confirming.set(true)">run again</button>
           }
         </div>
-        <app-step-list [steps]="g.steps" [pendingDetail]="g.status === 'running' ? 'Claude is on it' : 'not reported'" />
-        @if (g.summary) { <p class="summary">{{ g.summary }}</p> }
+        <!-- Just what's there: Claude's notes on each step stay out, except why one failed. -->
+        <app-step-list [steps]="steps()" [pendingDetail]="g.status === 'running' ? 'Claude is on it' : 'not reported'" />
+        @if (g.status === 'failed' && g.summary) { <p class="summary">{{ g.summary }}</p> }
       </section>
     }
   `,
@@ -72,9 +73,9 @@ import { Workspace } from './model';
     .plan { margin: 0; padding-left: 18px; display: grid; gap: 2px; color: var(--text-2); }
     .head { flex-wrap: wrap; }
     .spacer { flex: 1; }
-    .state { font-size: 11px; color: var(--muted); }
-    .state.done { color: var(--accent); }
-    .state.failed { color: var(--danger); }
+    .state { font-size: 12px; color: var(--ink-3); }
+    .state.done { color: var(--go-ink); }
+    .state.failed { color: var(--danger-ink); }
     .summary { margin-top: 4px; color: var(--text-2); overflow-wrap: anywhere; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `,
@@ -95,6 +96,8 @@ export class GyroSection {
   /** Sessions whose worktree folder is gone; the snapshot lists at most 40 per project, so it may be more. */
   protected readonly orphans = computed(() => this.ws().loose.filter((s) => !s.folderExists && !s.live).length);
   protected readonly orphansCapped = computed(() => this.ws().loose.length >= 40);
+  /** The run's steps, keeping a detail only where a step failed. */
+  protected readonly steps = computed(() => (this.ws().gyro?.steps ?? []).map((s) => (s.status === 'failed' ? s : { ...s, detail: null })));
   /** The run's worktree is still there (one that changed nothing is removed afterwards). */
   protected readonly worktreeExists = computed(() => {
     const wt = this.ws().gyro?.worktree?.toLowerCase();
