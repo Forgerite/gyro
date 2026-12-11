@@ -9,6 +9,7 @@
 A Gyro session is a row in `work_sessions` (`server/work.mjs`) that Gyro created (`origin = 'wizard'`) and that is still `active`. Git worktrees and Claude conversations are properties of a session, never the definition of one: `withGyroSessions` in `server/index.mjs` builds each project's session list from those rows, attaching the scanned worktree at the row's path (shown as removed when its folder is gone) and the conversations linked by id.
 
 - Rows with `origin = 'backfill'` are made automatically for worktrees created outside Gyro, so Ship and Land work there; they don't count as sessions.
+- Every claude Gyro starts (`startTerm` in `server/pty.mjs`) gets Gyro's brief (`server/brief.mjs`) through `--append-system-prompt`, new or resumed: where it is, what Gyro runs beside it, and what the user does through Gyro (git, Ship it, Land it, PRs, the board) so it doesn't. Keep it in step when those change; it shares claude's command line with the first message, so keep it short.
 - Worktrees with no Gyro session, and loose Claude sessions, are listed under each card's collapsed **External** section. The main checkout keeps its own row (the Main toggle), since every session forks from it.
 
 ## Idle cost
