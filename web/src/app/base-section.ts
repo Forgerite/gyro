@@ -64,7 +64,7 @@ interface Bases {
   `,
   styleUrl: './github-section.css',
   styles: `
-    select { font: inherit; padding: 3px 5px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+    select { font: inherit; height: 28px; padding: 0 var(--space-1); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
     select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   `,
   host: { '(keydown.escape)': 'editing.set(false)' },

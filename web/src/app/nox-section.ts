@@ -97,18 +97,19 @@ import { NoxService } from './nox.service';
   `,
   styleUrl: './github-section.css',
   styles: `
-    .count { color: var(--muted); font-weight: 400; margin-left: 2px; }
-    .when { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
-    select { font: inherit; padding: 3px 5px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+    .count { color: var(--ink-3); font-weight: 400; margin-left: 2px; }
+    .when { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+    select { font: inherit; height: 28px; padding: 0 var(--space-1); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
     select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .tickets { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+    .tickets { list-style: none; margin: var(--space-1) 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
     .ticket {
       display: grid;
       grid-template-columns: 10px auto minmax(0, 1fr) auto;
       grid-template-areas: 'dot num t status' '. . why why';
       align-items: baseline;
-      column-gap: 6px;
-      padding: 4px 8px;
+      column-gap: var(--space-2);
+      row-gap: 2px;
+      padding: var(--space-2) var(--space-3);
       --muted: color-mix(in srgb, var(--text) 72%, transparent);
     }
     .ticket + .ticket { border-top: 1px solid color-mix(in srgb, var(--panel) 40%, transparent); }
@@ -117,10 +118,10 @@ import { NoxService } from './nox.service';
     .dot { grid-area: dot; width: 8px; height: 8px; border-radius: 50%; align-self: center; }
     .busy .dot { background: var(--busy); animation: pulse 1.2s ease-in-out infinite; }
     .waiting .dot { background: var(--waiting); }
-    .num { grid-area: num; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .num { grid-area: num; font: 500 11px var(--font-mono); font-variant-numeric: tabular-nums; }
     .t { grid-area: t; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .status { grid-area: status; font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
-    .why { grid-area: why; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status { grid-area: status; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+    .why { grid-area: why; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @keyframes pulse { 50% { opacity: 0.35; } }
   `,
   host: { '(keydown.escape)': 'editing.set(false)' },
