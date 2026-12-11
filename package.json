@@ -7,9 +7,11 @@
     "serve": "node scripts/dev.mjs --no-watch",
     "api": "node --watch-path=server server/index.mjs",
     "api:serve": "node server/index.mjs",
+    "e2e": "playwright test",
     "postinstall": "npm install --prefix web"
   },
   "devDependencies": {
+    "@playwright/test": "~1.65.0",
     "concurrently": "^9.2.1"
   },
   "dependencies": {
