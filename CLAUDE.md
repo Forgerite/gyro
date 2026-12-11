@@ -19,6 +19,13 @@ Gyro is left open all day, so polling has to stay cheap. On Windows every git la
 - The scanner (`server/scanner.mjs`) re-runs git status every 15 s only for hot worktrees (a live or recent session or commit, or one being viewed), and every 5 min for the rest. Commits, checkouts and staging show at once anyway, through the mtimes of the worktree's `logs/HEAD`, `HEAD` and `index`. Uncommitted changes alone don't make a worktree hot.
 - Snapshots carry the last exchange only for each worktree's top session; the rest are marked `textOmitted` and fetched from `/api/session/text` when opened.
 
+## Tests
+
+`npm run e2e` runs the Playwright tests in `e2e/` (`playwright.config.mjs`). They drive their own Gyro, which `e2e/server.mjs` starts on the e2e ports: it builds `web/` first, then runs the API on a throwaway home folder and code root in the temp folder, seeded from `e2e/fixture.mjs`, so a run never sees your real sessions and can share a machine with `npm run dev`.
+
+- The preview pane only opens beside a dock terminal, and a real one would start Claude, so tests that need it add a closed terminal to `/api/snapshot` with `page.route`.
+- Run from a Gyro terminal, the run is streamed live and recorded for this worktree's Tests tab, like any project's.
+
 ## Ports
 
 Every port comes from `scripts/worktree-ports.mjs`, so several worktrees can run Gyro at once. It takes a block base from, in order: `GYRO_PORT_BASE` in the environment (Gyro sets it, with `GYRO_PORT_COUNT` = 100 and `GYRO_PORT_SLOT`, for everything it starts; the dev server also gets `PORT` = base), then a running Gyro (`GET http://127.0.0.1:4317/api/ports?path=<git toplevel>`, 1.5 s timeout), then the old fixed ports.
@@ -27,7 +34,9 @@ Every port comes from `scripts/worktree-ports.mjs`, so several worktrees can run
 | --- | --- | --- |
 | 0 | Angular dev server (`ng serve`, what `npm run dev` serves) | 4200 |
 | 1 | API (`server/index.mjs`) | 4317 |
-| 50–99 | reserved for test/e2e services | |
+| 50 | e2e Gyro's dashboard (`e2e/server.mjs`) | 4250 |
+| 51 | e2e Gyro's API | 4251 |
+| 52–99 | reserved for test/e2e services | |
 
 - Node code imports `resolvePorts()` from `scripts/worktree-ports.mjs`; anything else runs `node scripts/worktree-ports.mjs` (JSON) or `--env` (`GYRO_WEB_PORT=…` lines).
 - `scripts/dev.mjs` resolves once, passes `--port` to `ng serve` and `GYRO_API_PORT` to `web/proxy.conf.mjs`.

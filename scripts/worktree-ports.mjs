@@ -14,9 +14,9 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Offsets inside the leased block. 1–49 dev services, 50–99 test/e2e. */
-export const OFFSETS = { web: 0, api: 1 };
+export const OFFSETS = { web: 0, api: 1, e2eWeb: 50, e2eApi: 51 };
 /** Ports used when there is no lease. */
-export const FALLBACK = { web: 4200, api: 4317 };
+export const FALLBACK = { web: 4200, api: 4317, e2eWeb: 4250, e2eApi: 4251 };
 
 const GYRO_URL = 'http://127.0.0.1:4317';
 
