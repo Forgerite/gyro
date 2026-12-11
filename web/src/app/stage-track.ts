@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { WorkPlan, WorkStage } from './model';
+import { WorkMacro, WorkPlan, WorkStage, WorkStepKey } from './model';
 
 export const STAGE_LABEL: Record<WorkStage, string> = {
   setup: 'Setup',
@@ -46,18 +46,28 @@ export class StageStrip {
   protected readonly label = computed(() => 'Plan: ' + STAGE_LABEL[this.plan().stage].toLowerCase());
 }
 
-/** The selected worktree's plan: seven steps in a line, each with its detail. */
+/** What a step's status says while a Ship it / Land it / single-step run is on it. */
+const RUNNING: Record<WorkStepKey, string> = {
+  commit: 'writing…', sync: 'rebasing…', push: 'pushing…', pr: 'opening…', merge: 'merging…', teardown: 'removing…', archive: 'archiving…',
+};
+
+type TrackMark = Mark | 'running' | 'failed';
+
+/**
+ * The selected worktree's plan: seven steps in a line, each with a short status. While a run is shown,
+ * the steps it has reached show its progress instead (running, done, failed); the rest keep the plan's.
+ */
 @Component({
   selector: 'app-stage-track',
   template: `
     <ol [attr.aria-label]="'Plan: ' + stage()">
-      @for (s of plan().steps; track s.key; let i = $index) {
-        <li [class]="marks()[i]" [attr.aria-current]="marks()[i] === 'current' ? 'step' : null">
+      @for (s of rows(); track s.key) {
+        <li [class]="s.mark" [attr.aria-current]="s.mark === 'current' || s.mark === 'running' ? 'step' : null">
           <span class="pip" aria-hidden="true"></span>{{ s.label }}
-          <span class="detail" [title]="s.detail ?? ''">{{ s.detail ?? ' ' }}</span>
+          <span class="detail" [title]="s.detail ?? ''">{{ s.short }}@if (s.detail) { <span class="sr-only">: {{ s.detail }}</span> }</span>
           @if (runnable()?.has(s.key)) {
             <button type="button" class="run" (click)="run.emit(s.key)" [disabled]="runDisabled()"
-                    [title]="'Run just this step: ' + s.label">{{ runLabel(s.key) }}</button>
+                    [title]="runTitle(s.key)">{{ runLabel(s.key) }}</button>
           }
         </li>
       }
@@ -78,14 +88,25 @@ export class StageStrip {
     li.blocked { color: var(--danger-ink); font-weight: 600; }
     li.blocked .pip { border-color: var(--danger); background: var(--danger); border-radius: var(--radius-sm); transform: rotate(45deg) scale(.85); }
     li.skipped { text-decoration: line-through; }
+    li.running { color: var(--ink); font-weight: 600; }
+    /* "rebasing…": the ellipsis would otherwise wrap onto a line of its own. */
+    li.running .detail { white-space: nowrap; }
+    li.running .pip { border-color: var(--ink); border-top-color: transparent; animation: spin .8s linear infinite; }
+    li.failed { color: var(--danger-ink); font-weight: 600; }
+    li.failed .pip { border-color: var(--danger); background: var(--danger); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { li.running .pip { animation: none; border-top-color: var(--ink); background: var(--ground-3); } }
     .run {
-      align-self: flex-start; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin-top: 2px;
+      align-self: flex-start; display: inline-flex; align-items: center; height: 20px; padding: 0 4px; margin-top: 2px;
       border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: none; color: var(--ink);
-      font: 500 11px/1 var(--font-sans); cursor: pointer; white-space: nowrap; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis;
+      font: 500 11px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
     }
+    /* The last column's button grows leftward, staying inside the card (Remove, beside it, never has one). */
+    li:last-child .run { align-self: flex-end; }
     .run:hover:not(:disabled) { background: var(--ground-2); }
     .run:disabled { opacity: .45; cursor: default; }
-    .detail { font: 400 11px/14px var(--font-mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; font-weight: 400; text-decoration: none; }
+    .detail { font: 400 11px/14px var(--font-sans); color: var(--ink-3); padding-right: 6px; overflow-wrap: anywhere; text-decoration: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   `,
 })
 export class StageTrack {
@@ -93,12 +114,40 @@ export class StageTrack {
   /** Steps that get their own run button (the manual knobs); null hides them all. */
   readonly runnable = input<ReadonlySet<string> | null>(null);
   readonly runDisabled = input(false);
+  /** The run to show on the track (running, or failed and not yet dismissed); null shows just the plan. */
+  readonly progress = input<WorkMacro | null>(null);
   /** Run one step by key. */
   readonly run = output<string>();
 
+  /** One short verb, to fit a seventh of the panel; the tooltip says what it does. */
   protected runLabel(key: string): string {
-    return ({ commit: 'Compose', sync: 'Rebase', push: 'Push', pr: 'Create PR', merge: 'Merge', teardown: 'Remove', archive: 'Archive' } as Record<string, string>)[key] ?? 'Run';
+    return ({ commit: 'Commit', sync: 'Rebase', push: 'Push', pr: 'Open', merge: 'Merge', teardown: 'Remove', archive: 'Archive' } as Record<string, string>)[key] ?? 'Run';
   }
-  protected readonly marks = computed(() => marks(this.plan()));
+
+  protected runTitle(key: string): string {
+    return ({
+      commit: 'Stage everything and commit, with a message Claude writes',
+      sync: 'Rebase onto the base branch',
+      push: 'Push the branch',
+      pr: 'Open a pull request',
+      merge: 'Merge the pull request',
+      teardown: 'Remove the worktree',
+      archive: 'Archive the session',
+    } as Record<string, string>)[key] ?? 'Run just this step';
+  }
+  protected readonly rows = computed(() => {
+    const plan = this.plan();
+    const m = marks(plan);
+    const ran = this.progress()?.steps ?? [];
+    return plan.steps.map((s, i) => {
+      const r = ran.find((x) => x.key === s.key);
+      // During a run the running step is the one to watch, not the plan's next one.
+      if (!r) return { ...s, mark: (ran.length && m[i] === 'current' ? 'todo' : m[i]) as TrackMark };
+      // A skipped step was already done; either way the run got past it.
+      const mark: TrackMark = r.status === 'running' ? 'running' : r.status === 'failed' ? 'failed' : 'done';
+      const short = mark === 'running' ? RUNNING[s.key] : mark;
+      return { ...s, mark, short, detail: r.detail ?? s.detail };
+    });
+  });
   protected readonly stage = computed(() => STAGE_LABEL[this.plan().stage].toLowerCase());
 }

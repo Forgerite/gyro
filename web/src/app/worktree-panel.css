@@ -13,11 +13,10 @@ header {
   gap: var(--space-3);
   flex: none;
 }
-.crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); }
+.crumb { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12px; color: var(--ink-3); }
 .crumb .up { font-size: 12px; color: var(--ink-2); }
 .head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 h2 { margin: 0; font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.branch { color: var(--ink-3); font: 400 12px/18px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .facts-row { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 .facts-row:empty { display: none; }
 .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--ground-2); color: var(--ink-2); font: 500 11px/16px var(--font-mono); white-space: nowrap; }

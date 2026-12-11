@@ -26,14 +26,14 @@ export type OpenRequest = {
   template: `
     @let w = wt();
     <header>
-      <nav class="crumb" aria-label="Breadcrumb">
-        <button type="button" class="link up" (click)="up.emit()" title="Back to project (u)">{{ ws().name }}</button>
-        <span aria-hidden="true">›</span><span>worktree</span>
-      </nav>
+      <!-- One line: the project to go back to, this worktree's title, and its shortcuts. -->
       <div class="head">
+        <nav class="crumb" aria-label="Breadcrumb">
+          <button type="button" class="link up" (click)="up.emit()" title="Back to project (u)">{{ ws().name }}</button>
+          <span aria-hidden="true">›</span>
+        </nav>
         <span class="ring lg" [class]="'ring lg ' + ring()" role="img" [attr.aria-label]="ringLabel()"></span>
         <h2>{{ w.name }}</h2>
-        @if (w.branch) { <span class="branch">{{ w.branch }}@if (w.work?.session?.base; as base) { → {{ base }} }</span> }
         <span class="acts">
           <button type="button" class="btn ghost sm" (click)="open.emit({ action: 'code' })" title="Open in VS Code (c)" aria-label="Open in VS Code" aria-keyshortcuts="c">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" /></svg>
@@ -43,9 +43,8 @@ export type OpenRequest = {
           </button>
         </span>
       </div>
+      <!-- No git here: it's on the Git tab (its label carries the counts), the PR on the PR tab. -->
       <div class="facts-row">
-        <app-wt-flags [git]="w.git" [pr]="w.pr" />
-        @if (w.git.upstream; as u) { @if (u.ahead || u.behind) { <span class="chip" [title]="u.ahead + ' to push, ' + u.behind + ' to pull'">↑{{ u.ahead }} ↓{{ u.behind }}</span> } }
         @if (w.ports; as p) { <span class="chip outline" title="This worktree's port block">ports {{ p.base }}–{{ p.base + p.count - 1 }}</span> }
         @if (w.work?.session?.issue; as n) { <span class="chip outline">issue #{{ n }}</span> }
       </div>

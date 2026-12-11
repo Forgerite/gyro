@@ -1,9 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DashboardService } from './dashboard.service';
-import { StepList } from './step-list';
 import { StageTrack } from './stage-track';
-import { TeardownCard } from './teardown-card';
-import { WorkStepKey, Worktree } from './model';
+import { WorkMacro, WorkStepKey, Worktree } from './model';
 
 const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive']);
 
@@ -11,11 +9,11 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
  * A work session's lifecycle: the seven steps as a track (a ready step gets its own run button),
  * with each macro bracketing the steps it runs. Ship it runs commit → sync → push → PR and stops there for review; Land it
  * (merge → teardown → archive) stays disabled until the PR is clean AND the branch is current with
- * its base, and confirms through the teardown card first.
+ * its base, and asks for a second press, on a Confirm button beside it, first.
  */
 @Component({
   selector: 'app-work-plan',
-  imports: [StepList, TeardownCard, StageTrack],
+  imports: [StageTrack],
   template: `
     @let w = wt();
     @if (w.work?.plan; as p) {
@@ -23,12 +21,11 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
       @let shipOff = !canShip || busy() || working() || p.stage === 'setup';
       @let landOff = busy() || p.stage !== 'ready-to-land';
       <section class="plan" aria-label="Session lifecycle">
-        <app-stage-track [plan]="p" [runnable]="macroShown() || landing() ? null : runnable()" [runDisabled]="busy() || working()" (run)="runStep($event)" />
+        <app-stage-track [plan]="p" [progress]="macroShown()" [runnable]="macroShown() || landing() ? null : runnable()" [runDisabled]="busy() || working()" (run)="runStep($event)" />
 
         <!-- One bracket per macro under its half of the track: Ship it ends commit…PR, Land it ends merge…archive. -->
         <div class="phases" [style.grid-template-columns]="'repeat(' + (shipSteps().length + landSteps().length) + ', minmax(0, 1fr))'">
           <div class="phase ship" [class.due]="canShip && !shipOff" [style.grid-column]="'1 / span ' + shipSteps().length">
-            <span class="label">Ship</span>
             <button type="button" class="btn sm" [class.primary]="canShip && !shipOff" [class.secondary]="!(canShip && !shipOff)"
                     (click)="api.ship(w.path)" [disabled]="shipOff"
                     [title]="!canShip ? 'Shipped: the PR is open'
@@ -39,13 +36,21 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
             </button>
           </div>
           <div class="phase land" [class.due]="!landOff" [style.grid-column]="(shipSteps().length + 1) + ' / span ' + landSteps().length">
-            <span class="label">Land</span>
             @if (p.stage !== 'done') {
-              <button type="button" class="btn sm" [class.primary]="!landOff" [class.secondary]="landOff"
-                      (click)="landing.set(true)" [disabled]="landOff"
+              @let confirming = landing() && !landOff;
+              <!-- Pressed again, Land it cancels. -->
+              <button type="button" class="btn sm" [class.primary]="!landOff && !confirming" [class.secondary]="landOff || confirming"
+                      (click)="setLanding(!confirming)" [disabled]="landOff" [attr.aria-pressed]="landOff ? null : confirming"
                       [title]="p.stage === 'ready-to-land' ? 'Merge the PR, remove the worktree, archive the session' : 'Enabled once the PR is clean and the branch is up to date with ' + w.work!.session.base">
                 {{ p.stage === 'landing' ? 'Landing…' : 'Land it' }}
               </button>
+              @if (confirming) {
+                <!-- Landing removes the worktree: uncommitted files go with it, so the button says so. -->
+                <button type="button" class="btn sm primary" (click)="land()" (keydown.escape)="setLanding(false)"
+                        [title]="w.git.dirty ? 'Land, and lose the uncommitted files with the worktree' : 'Merge the PR, remove the worktree, archive the session'">
+                  {{ w.git.dirty ? 'Discard ' + w.git.dirty + ' file' + (w.git.dirty === 1 ? '' : 's') : 'Confirm' }}
+                </button>
+              }
             } @else {
               <span class="done-note">Landed</span>
             }
@@ -56,22 +61,14 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
           <p class="blocked" role="status"><span class="ring sm failing" aria-hidden="true"></span>Blocked@if (p.blockedReason) {: {{ p.blockedReason }}}</p>
         }
 
+        <!-- A run's progress is on the track; only a failure gets a line, with the whole error on hover. -->
         @if (macroShown(); as m) {
-          <div class="macro" [class.failed]="m.status === 'failed'">
-            <div class="m-head">
-              <span>{{ m.macro === 'ship' ? 'Ship it' : m.macro === 'land' ? 'Land it' : 'Step' }}
-                {{ m.status === 'running' ? 'is running…' : m.status === 'failed' ? 'stopped' : 'finished' }}</span>
-              @if (m.status !== 'running') {
-                <button type="button" class="link" (click)="dismissed.set(m.startedAt)">dismiss</button>
-              }
-            </div>
-            <app-step-list [steps]="m.steps" />
-            @if (m.error) { <p class="err" role="alert">{{ m.error }}</p> }
-          </div>
-        }
-
-        @if (landing()) {
-          <app-teardown-card [wt]="w" [land]="true" (confirm)="land($event)" (cancel)="landing.set(false)" />
+          @if (m.status === 'failed') {
+            <p class="failed" role="alert">
+              <span class="why" [title]="m.error ?? ''">{{ failedLabel(m) }} failed@if (m.error) {: {{ m.error }}}</span>
+              <button type="button" class="link" (click)="dismissed.set(m.startedAt)">dismiss</button>
+            </p>
+          }
         }
       </section>
     }
@@ -83,27 +80,29 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
     .plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); background: var(--ground-0); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); }
     /* Same column widths as the track (each step is one equal share), so a bracket sits under its own steps. */
     .phases { display: grid; }
-    .phase { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0 0; border-top: 2px solid var(--line); margin-right: var(--space-2); min-width: 0; }
-    .phase.land { margin-right: 0; }
+    .phase { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0 0; border-top: 2px solid var(--line); margin-right: var(--space-2); min-width: 0; }
+    .phase.land { margin-right: 0; flex-wrap: wrap; row-gap: var(--space-1); }
     .phase.due { border-top-color: var(--ink); }
-    .phase .label { flex: 1; }
-    .phase.due .label { color: var(--ink); }
     .done-note { font-size: 12px; color: var(--go-ink); }
     .blocked { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 12px; color: var(--danger-ink); overflow-wrap: anywhere; }
-    .macro { display: grid; gap: 4px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--ground-1); }
-    .macro.failed { border-color: var(--danger); }
-    .m-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--ink-2); }
     .link { background: none; border: none; padding: 0; color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
     .link:hover { color: var(--ink); text-decoration: underline; }
-    .err { margin: 0; color: var(--danger-ink); font-size: 12px; overflow-wrap: anywhere; }
+    .failed { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: 12px; color: var(--danger-ink); }
+    /* Two lines at most: the whole error is in the tooltip. */
+    .failed .why { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   `,
 })
 export class WorkPlan {
   readonly wt = input.required<Worktree>();
 
   protected readonly api = inject(DashboardService);
-  /** The Land it confirmation (teardown card in land mode) is open. */
-  protected readonly landing = signal(false);
+  /** The worktree whose Land it is waiting on Confirm; tied to it, so moving to another worktree cancels it. */
+  private readonly landingFor = signal<string | null>(null);
+  protected readonly landing = computed(() => this.landingFor() === this.wt().path);
+
+  protected setLanding(on: boolean): void {
+    this.landingFor.set(on ? this.wt().path : null);
+  }
   /** startedAt of the finished macro run the user dismissed. */
   protected readonly dismissed = signal<number | null>(null);
 
@@ -134,12 +133,23 @@ export class WorkPlan {
     return new Set(steps.filter((s) => s.status === 'pending' && s.key !== 'teardown').map((s) => s.key));
   });
 
+  /** The step a failed run stopped at, by name. */
+  protected failedLabel(m: WorkMacro): string {
+    const key = m.step ?? m.steps.find((s) => s.status === 'failed')?.key;
+    return this.wt().work?.plan?.steps.find((s) => s.key === key)?.label ?? 'Step';
+  }
+
   protected runStep(step: string): void {
     this.api.runStep(this.wt().path, step as WorkStepKey);
   }
 
-  protected land(opts: { ack: boolean; deleteRemote: boolean }): void {
-    this.landing.set(false);
-    this.api.land(this.wt().path, opts);
+  /**
+   * Land, deleting the remote branch too. Always acknowledged, as the teardown it ends in would
+   * otherwise refuse: the merge lands the branch's commits (a squash leaves them looking unmerged),
+   * and any uncommitted files were named on the Confirm button that was pressed.
+   */
+  protected land(): void {
+    this.setLanding(false);
+    this.api.land(this.wt().path, { ack: true, deleteRemote: true });
   }
 }

@@ -8,13 +8,13 @@ const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 /** Lifecycle steps, in the order Ship it / Land it run them. Ship ends at `pr` by design. */
 export const WORK_STEPS = [
-  { key: 'commit', label: 'Commit changes' },
-  { key: 'sync', label: 'Rebase onto base' },
+  { key: 'commit', label: 'Commit' },
+  { key: 'sync', label: 'Rebase' },
   { key: 'push', label: 'Push' },
-  { key: 'pr', label: 'Create PR' },
-  { key: 'merge', label: 'Merge PR' },
-  { key: 'teardown', label: 'Remove worktree' },
-  { key: 'archive', label: 'Archive session' },
+  { key: 'pr', label: 'PR' },
+  { key: 'merge', label: 'Merge' },
+  { key: 'teardown', label: 'Remove' },
+  { key: 'archive', label: 'Archive' },
 ];
 export const STEP_KEYS = new Set(WORK_STEPS.map((s) => s.key));
 const MACRO_STEP_STATUS = new Set(['running', 'done', 'skipped', 'failed']);

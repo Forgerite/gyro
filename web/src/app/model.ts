@@ -105,6 +105,9 @@ export interface WorkStep {
   key: WorkStepKey;
   label: string;
   status: 'done' | 'pending' | 'blocked' | 'skipped';
+  /** A few words for the track's narrow column ("3 files", "2 behind", "#24"). */
+  short: string;
+  /** The full sentence, for the tooltip; null when the short one says it all. */
   detail: string | null;
 }
 
