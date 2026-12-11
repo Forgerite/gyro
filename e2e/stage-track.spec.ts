@@ -1,66 +1,13 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { evaluatePlan } from '../server/plan.mjs';
-import { DEMO_REPO } from './fixture.mjs';
+import { expect, test } from '@playwright/test';
+import { DEFAULT_WIDTH, brokenWords, checksFailing, everythingPending, merged, openPlan, rows, run, status, steps } from './work-plan';
 
 /**
  * The Session tab's stage track: seven steps in a row, each with a few words of status and the full
- * sentence on hover. The fixture has no work session, so the snapshot gets one, its plan evaluated by
- * the server's own evaluatePlan from the git and PR state each scenario describes.
+ * sentence on hover. The plans come from the server's own evaluatePlan (see work-plan.ts).
  */
-type Scenario = Parameters<typeof evaluatePlan>[0];
-
-/** The panel's default width (DETAIL_DEFAULT in web/src/app/app.ts). */
-const DEFAULT_WIDTH = 440;
-
-const session = { base: 'main', status: 'active', pr: null as number | null, branch: 'stage-demo', issue: null };
-const upToDate = { exists: true, ahead: 0, behind: 0 };
-
-/** Uncommitted files, a commit, behind main and one to push: Commit, Rebase and Push all get buttons. */
-const everythingPending: Scenario = {
-  wt: { git: { dirty: 2, unmerged: 1, behindBase: 3, baseRef: 'origin/main', upstream: { exists: true, ahead: 1, behind: 0 } }, pr: null },
-  session, prState: null, macro: null,
-};
-const checksFailing: Scenario = {
-  wt: { git: { dirty: 0, unmerged: 2, behindBase: 0, baseRef: 'origin/main', upstream: upToDate }, pr: { number: 24, checks: 'fail' } },
-  session: { ...session, pr: 24 }, prState: null, macro: null,
-};
-/** Merged: the branch has nothing beyond main any more, but its commits went in. */
-const merged: Scenario = {
-  wt: { git: { dirty: 0, unmerged: 0, behindBase: 0, baseRef: 'origin/main', upstream: upToDate }, pr: null },
-  session: { ...session, pr: 24 }, prState: { state: 'MERGED' }, macro: null,
-};
-
-/** Opens the demo worktree as a Gyro session with `sc`'s plan, the detail panel `width` px wide. */
-async function openPlan(page: Page, sc: Scenario, width = DEFAULT_WIDTH): Promise<Locator> {
-  await page.addInitScript((w) => localStorage.setItem('gyro.detailWidth', String(w)), width);
-  await page.route('**/api/snapshot', async (route) => {
-    const res = await route.fetch();
-    const snap = await res.json();
-    const ws = snap.workspaces.find((w: { name: string }) => w.name === DEMO_REPO);
-    const wt = ws.worktrees[0];
-    Object.assign(wt, { isMain: false, gyro: true, name: 'stage-demo', branch: 'stage-demo' });
-    wt.work = { session: { ...sc.session, path: wt.path, repo: ws.path }, plan: evaluatePlan(sc as never), macro: null };
-    wt.pr = sc.wt.pr ? { ...sc.wt.pr, url: '#', title: 'Demo', draft: false } : null;
-    await route.fulfill({ response: res, json: snap });
-  });
-  await page.setViewportSize({ width: 1400, height: 800 });
-  await page.goto('/');
-  await page.getByRole('main').getByText('stage-demo').first().click();
-  return page.getByRole('list', { name: /^Plan:/ });
-}
-
-const steps = (track: Locator) => track.getByRole('listitem');
-const status = (track: Locator, i: number) => steps(track).nth(i).locator('.detail');
-/** Each step's [name, short status]: the status is the text before the screen-reader sentence. */
-const rows = (track: Locator) => steps(track).evaluateAll((lis) => lis.map((li) => {
-  const name = li.cloneNode(true) as HTMLElement;
-  name.querySelectorAll('.detail, .run').forEach((el) => el.remove());
-  return [name.textContent!.trim(), li.querySelector('.detail')!.firstChild!.textContent!.trim()];
-}));
-
 test.describe('The stage track', () => {
   test('names each step in a word and gives it a short status', async ({ page }) => {
-    const track = await openPlan(page, checksFailing);
+    const { track } = await openPlan(page, checksFailing);
     expect(await rows(track)).toEqual([
       ['Commit', '2 commits'],
       ['Rebase', 'current'],
@@ -73,36 +20,23 @@ test.describe('The stage track', () => {
   });
 
   test('keeps the full sentence for the tooltip and screen readers', async ({ page }) => {
-    const track = await openPlan(page, checksFailing);
+    const { track } = await openPlan(page, checksFailing);
     await expect(status(track, 4)).toHaveAttribute('title', 'checks are failing on PR #24');
     await expect(status(track, 4)).toContainText('checks fail: checks are failing on PR #24');
   });
 
   test('counts a merged branch as committed', async ({ page }) => {
-    const track = await openPlan(page, merged);
+    const { track } = await openPlan(page, merged);
     expect((await rows(track))[0]).toEqual(['Commit', 'merged']);
     await expect(steps(track).first()).toHaveClass(/\bdone\b/);
   });
 
   test('fits the panel at its default width: no status breaks mid-word, no button leaves the card or covers another', async ({ page }) => {
-    const track = await openPlan(page, everythingPending, DEFAULT_WIDTH);
+    const { track } = await openPlan(page, everythingPending, { width: DEFAULT_WIDTH });
     const buttons = track.getByRole('button');
     await expect(buttons).toHaveText(['Commit', 'Rebase', 'Push']);
 
-    // Each word of each status sits on one line: wrapping only ever happens between words.
-    const broken = await track.locator('.detail').evaluateAll((els) => els.flatMap((el) => {
-      const text = el.firstChild;
-      if (!text || text.nodeType !== Node.TEXT_NODE) return [];
-      const out: string[] = [];
-      for (const m of text.textContent!.matchAll(/\S+/g)) {
-        const r = document.createRange();
-        r.setStart(text, m.index!);
-        r.setEnd(text, m.index! + m[0].length);
-        if (r.getClientRects().length > 1) out.push(m[0]);
-      }
-      return out;
-    }));
-    expect(broken).toEqual([]);
+    expect(await brokenWords(track)).toEqual([]);
 
     // Each step's name ends before the next one starts.
     const names = await steps(track).evaluateAll((lis) => lis.map((li) => {
@@ -126,11 +60,40 @@ test.describe('The stage track', () => {
   });
 
   test('keeps the last step\'s button inside the card', async ({ page }) => {
-    const track = await openPlan(page, merged, DEFAULT_WIDTH);
+    const { track } = await openPlan(page, merged, { width: DEFAULT_WIDTH });
     const archive = track.getByRole('button', { name: 'Archive' });
     await expect(archive).toHaveAttribute('title', 'Archive the session');
     const card = (await track.boundingBox())!;
     const b = (await archive.boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width);
+  });
+
+  test('shows a run\'s progress on the track itself, not in a second list', async ({ page }) => {
+    const { track } = await openPlan(page, everythingPending, { run: run('ship', [
+      { key: 'commit', status: 'done', detail: 'abc1234 Shorten the step statuses' },
+      { key: 'sync', status: 'running', detail: 'Claude is stashing, rebasing, resolving any conflicts and reapplying your changes…' },
+    ]) });
+    expect((await rows(track)).slice(0, 3)).toEqual([['Commit', 'done'], ['Rebase', 'rebasing…'], ['Push', '1 to push']]);
+    await expect(steps(track).nth(1)).toHaveAttribute('aria-current', 'step');
+    expect(await brokenWords(track)).toEqual([]);
+    await expect(status(track, 1)).toHaveAttribute('title', /^Claude is stashing/);
+    // The track is the only list in the plan, and no step offers its own button mid-run.
+    await expect(page.getByRole('region', { name: 'Session lifecycle' }).getByRole('list')).toHaveCount(1);
+    await expect(track.getByRole('button')).toHaveCount(0);
+  });
+
+  test('reports a failed run in one line under the track, until dismissed', async ({ page }) => {
+    const error = 'CONFLICT in server/plan.mjs. Open the session terminal to finish the rebase. Nothing is lost: the old tip is saved as gyro-backup/1.';
+    const { track } = await openPlan(page, everythingPending, { run: run('ship', [
+      { key: 'commit', status: 'done', detail: null },
+      { key: 'sync', status: 'failed', detail: error },
+    ], { error }) });
+    expect((await rows(track)).slice(0, 2)).toEqual([['Commit', 'done'], ['Rebase', 'failed']]);
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText(`Rebase failed: ${error}`);
+    await alert.getByRole('button', { name: 'dismiss' }).click();
+    await expect(alert).toHaveCount(0);
+    // Back to the plan: Rebase shows how far behind it is again.
+    expect((await rows(track))[1]).toEqual(['Rebase', '3 behind']);
   });
 });
