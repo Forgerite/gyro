@@ -45,7 +45,7 @@ function tell(run, msg) {
  * WebSockets: /api/live/push?path&token from test workers ({t:'start'|'frame'|'end', id, ...}), and
  * /api/live?path from the dashboard, which gets every running page's latest frame, then updates.
  */
-export function attachLiveSocket(server, originOk, port) {
+export function attachLiveSocket(server, socketOk, port) {
   apiPort = port;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
@@ -55,7 +55,7 @@ export function attachLiveSocket(server, originOk, port) {
       if (!path || !tokenOk(url.searchParams.get('token'))) return socket.destroy();
       wss.handleUpgrade(req, socket, head, (ws) => pusher(path, runOf(path), ws));
     } else if (url.pathname === '/api/live') {
-      if (!path || !originOk(req)) return socket.destroy();
+      if (!path || !socketOk(req)) return socket.destroy();
       wss.handleUpgrade(req, socket, head, (ws) => viewer(runOf(path), ws));
     }
   });

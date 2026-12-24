@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { resolvePorts } from '../scripts/worktree-ports.mjs';
-import { DEMO_REPO, RECORDING, SEP } from './fixture.mjs';
+import { DEMO_REPO, PASSWORD, RECORDING, SEP } from './fixture.mjs';
 
 const { web } = await resolvePorts();
 const root = join(tmpdir(), `gyro-e2e-${web}`);
@@ -34,6 +34,8 @@ process.env.USERPROFILE = home;
 process.env.HOME = home;
 process.env.GYRO_ROOT = code;
 process.env.GYRO_STATIC = fileURLToPath(new URL('../web/dist/web/browser', import.meta.url));
+// Imported only now: it opens the database in the home folder set above.
+await (await import('../server/auth.mjs')).resetPassword(PASSWORD);
 await import('../server/index.mjs');
 
 /**

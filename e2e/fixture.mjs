@@ -1,5 +1,8 @@
 // What the e2e Gyro (server.mjs) is seeded with, shared with the tests that check it.
 
+/** The e2e Gyro's password. */
+export const PASSWORD = 'e2e only password';
+
 /** The one project in the fixture's code root. */
 export const DEMO_REPO = 'demo';
 
