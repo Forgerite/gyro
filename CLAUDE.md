@@ -12,6 +12,22 @@ A Gyro session is a row in `work_sessions` (`server/work.mjs`) that Gyro created
 - Every claude Gyro starts (`startTerm` in `server/pty.mjs`) gets Gyro's brief (`server/brief.mjs`) through `--append-system-prompt`, new or resumed: where it is, what Gyro runs beside it, and what the user does through Gyro (git, Ship it, Land it, PRs, the board) so it doesn't. Keep it in step when those change; it shares claude's command line with the first message, so keep it short.
 - Worktrees with no Gyro session, and loose Claude sessions, are listed under each card's collapsed **External** section. The main checkout keeps its own row (the Main toggle), since every session forks from it.
 
+## Login
+
+One owner, one password (`server/auth.mjs`): anyone signed in can run commands as the user Gyro runs as. The password (scrypt) and sessions (30 days, stored hashed) are in `gyro.db`.
+
+- With no password set, Gyro prints a setup code at start, and the dashboard asks for it. `npm run password` sets or changes the password and signs every browser out.
+- **Dashboard port: always needs a login**, for the API and its WebSockets alike. **API port: direct calls from this machine don't**, since port scripts and Claude's shells use it; a request with a proxy's headers (`X-Forwarded-For` and so on) or another `Host` does. `ng serve` sets those headers (`xfwd` in `web/proxy.conf.mjs`), so `npm run dev` asks for a login too.
+- The gate is one check in `server/index.mjs`, above every other `/api/` route and in `socketOk` for WebSockets. Put new routes below it; pass `socketOk` to new sockets.
+- Signed out, `web/src/main.ts` starts `Login` instead of `App`. A 401 with `login: true` reloads the page, which lands there.
+
+On a server, run `npm run serve` behind a reverse proxy that does TLS:
+
+- Point the proxy at the **dashboard port, never the API port**: a proxy that adds no headers would look like a local call there, and let everyone in.
+- Have it pass the browser's `Host` (or `X-Forwarded-Host`). Logins and terminals are refused when it doesn't match the page's own address; the address itself isn't configured anywhere, so it can change freely.
+- Have it pass WebSocket upgrades, `X-Forwarded-Proto` (marks the cookie `Secure`) and `X-Forwarded-For` (guesses are limited per address).
+- Playwright reports and the preview pane still use the server's own `127.0.0.1`/`localhost` URLs, so from another machine they need those ports forwarded (`ssh -L`).
+
 ## Idle cost
 
 Gyro is left open all day, so polling has to stay cheap. On Windows every git launch costs about 20 ms of CPU plus a Defender scan.
@@ -24,6 +40,7 @@ Gyro is left open all day, so polling has to stay cheap. On Windows every git la
 
 `npm run e2e` runs the Playwright tests in `e2e/` (`playwright.config.mjs`). They drive their own Gyro, which `e2e/server.mjs` starts on the e2e ports: it builds `web/` first, then runs the API on a throwaway home folder and code root in the temp folder, seeded from `e2e/fixture.mjs`, so a run never sees your real sessions and can share a machine with `npm run dev`.
 
+- Tests start signed in: `e2e/sign-in.mjs` logs in once with the fixture's password.
 - The preview pane only opens beside a dock terminal, and a real one would start Claude, so tests that need it add a closed terminal to `/api/snapshot` with `page.route`.
 - Run from a Gyro terminal, the run is streamed live and recorded for this worktree's Tests tab, like any project's.
 
@@ -41,6 +58,6 @@ Every port comes from `scripts/worktree-ports.mjs`, so several worktrees can run
 
 - Node code imports `resolvePorts()` from `scripts/worktree-ports.mjs`; anything else runs `node scripts/worktree-ports.mjs` (JSON) or `--env` (`GYRO_WEB_PORT=…` lines).
 - `scripts/dev.mjs` resolves once, passes `--port` to `ng serve` and `GYRO_API_PORT` to `web/proxy.conf.mjs`.
-- `GYRO_PORT` and `GYRO_ORIGINS` still override the API port and allowed origins explicitly.
+- `GYRO_PORT` still overrides the API port explicitly.
 - Gyro was called ccdb. It still sets the old `CCDB_PORT_*` names next to the `GYRO_` ones, for projects converted before the rename.
 - Never hardcode a port; add the service to `OFFSETS` and `FALLBACK` instead.

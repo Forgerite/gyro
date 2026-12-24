@@ -7,6 +7,7 @@
     "serve": "node scripts/dev.mjs --no-watch",
     "api": "node --watch-path=server server/index.mjs",
     "api:serve": "node server/index.mjs",
+    "password": "node scripts/password.mjs",
     "e2e": "playwright test",
     "postinstall": "npm install --prefix web"
   },

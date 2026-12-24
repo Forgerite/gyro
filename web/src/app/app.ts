@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { AgoPipe } from './ago.pipe';
+import { signOut } from './auth';
 import { DashboardService, QuickLayout } from './dashboard.service';
 import { LOOSE_RECENT_MS, Selection, Session, Workspace, Worktree, externalHolds, splitWorktrees } from './model';
 import { TerminalDock } from './terminal-dock';
@@ -57,6 +58,7 @@ export class App {
   private readonly dock = viewChild.required(TerminalDock);
   private readonly ticketPanel = viewChild(NoxTicketPanel);
   protected readonly QUICK_LAYOUTS = QUICK_LAYOUTS;
+  protected readonly signOut = () => signOut().catch((e: Error) => this.api.error.set(e.message));
   protected readonly QUADS = [0, 1, 2, 3];
 
   protected readonly filter = signal('');

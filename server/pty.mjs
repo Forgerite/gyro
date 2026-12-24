@@ -254,13 +254,13 @@ function broadcast(term, msg) {
 }
 
 /** WebSocket endpoint: /api/pty?path=<worktree>[&kind=dev|&kind=shell&id=<id>]. Attach only; terminals are created over HTTP. */
-export function attachPtySocket(server, originOk) {
+export function attachPtySocket(server, socketOk) {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname !== '/api/pty') return; // another endpoint's
-    if (!originOk(req)) return socket.destroy();
+    if (!socketOk(req)) return socket.destroy();
     const key = norm(url.searchParams.get('path') ?? '');
     const kind = url.searchParams.get('kind');
     const term = kind === 'shell'

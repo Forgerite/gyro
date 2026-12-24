@@ -45,6 +45,7 @@
     <button type="button" class="btn secondary sm" (click)="showKeys.set(true)" aria-haspopup="dialog" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">
       Shortcuts <kbd aria-hidden="true">?</kbd>
     </button>
+    <button type="button" class="btn secondary sm" (click)="signOut()" title="Sign out of Gyro in this browser; sessions keep running">Sign out</button>
   </header>
   <app-shortcuts-dialog [(open)]="showKeys" />
   <app-new-issue-dialog />

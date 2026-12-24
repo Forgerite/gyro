@@ -15,6 +15,7 @@ import { attachLiveSocket } from './live.mjs';
 import { listRecordings, readFrame, recordingIndex } from './recordings.mjs';
 import { leasePorts, loadExcludedPorts, portsOf, releasePorts } from './ports.mjs';
 import { sessionBrief } from './brief.mjs';
+import { allowed, announceSetup, authRoute, trackSocket } from './auth.mjs';
 import { allGyro, finishGyro, gyroBrief, gyroOf, noteGyro, recordGyro, reportStep, startGyro } from './gyro.mjs';
 import { STEP_KEYS, addConversations, allWork, createWork, finishMacro, reportMacroStep, setIssueIfEmpty, setPr, setWorkStatus, startMacro, workOf } from './work.mjs';
 import { evaluatePlan } from './plan.mjs';
@@ -28,10 +29,8 @@ const PORT = Number(process.env.GYRO_PORT ?? ports.api);
 // Set by `npm run serve`: the built dashboard, which the API then serves on the dashboard's port itself.
 const STATIC_DIR = process.env.GYRO_STATIC ? resolve(process.env.GYRO_STATIC) : null;
 const CODE_ROOT = resolve(process.env.GYRO_ROOT ?? join(homedir(), 'Documents', 'code'));
-// Browsers send Origin on cross-site POSTs and WebSocket upgrades; anything else is refused.
-const ALLOWED_ORIGINS = new Set(
-  (process.env.GYRO_ORIGINS ?? `http://localhost:${ports.web},http://127.0.0.1:${ports.web}`).split(','),
-);
+// The dashboard under `ng serve`, whose proxy calls the API port (see originOk).
+const DEV_ORIGINS = new Set([`http://localhost:${ports.web}`, `http://127.0.0.1:${ports.web}`]);
 
 // ---------- workers ----------
 
@@ -915,17 +914,30 @@ function health() {
   return out;
 }
 
+/**
+ * Browsers send Origin on POSTs and WebSocket upgrades; other sites' are refused. On the dashboard's port
+ * it has to match the address the page was opened on, whatever that is, so there's none to configure. Not
+ * on the API port: Playwright reports are served there, and their scripts mustn't reach the API.
+ */
 function originOk(req) {
-  const origin = req.headers.origin;
-  return !origin || ALLOWED_ORIGINS.has(origin);
+  const { origin, host } = req.headers;
+  if (!origin) return true;
+  if (!viaDashboard(req)) return DEV_ORIGINS.has(origin);
+  if (!URL.canParse(origin)) return false; // "null", from a sandboxed page
+  const from = new URL(origin).host;
+  // A proxy may put its own address in Host and the browser's in X-Forwarded-Host.
+  return from === host || from === req.headers['x-forwarded-host'];
 }
 
-async function readJson(req) {
+async function readJson(req, max = Infinity) {
   if (!req.headers['content-type']?.startsWith('application/json')) {
     throw Object.assign(new Error('expected application/json'), { status: 415 });
   }
   let body = '';
-  for await (const chunk of req) body += chunk;
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > max) throw httpError(413, 'request too large');
+  }
   return JSON.parse(body || '{}');
 }
 
@@ -1025,6 +1037,16 @@ const server = createServer(async (req, res) => {
       if ((req.method === 'GET' || req.method === 'HEAD') && !req.url.startsWith('/report/')) return await serveStatic(STATIC_DIR, req, res);
       return send(res, 404, { error: 'not found' });
     }
+    if (/^\/api\/auth(\/|$)/.test(req.url)) {
+      if (req.method === 'POST' && !originOk(req)) return send(res, 403, { error: `This login came from ${req.headers.origin}, which isn't the address Gyro was reached on. Behind a proxy, have it pass the Host header` });
+      // Anyone can send these, so the body stays small.
+      const r = await authRoute(req, () => readJson(req, 8192));
+      if (r?.cookie) res.setHeader('set-cookie', r.cookie);
+      res.setHeader('cache-control', 'no-store');
+      return send(res, r ? 200 : 404, r?.body ?? { error: 'not found' });
+    }
+    // Everything below needs a login (see auth.mjs). `login` tells the dashboard to show it.
+    if (!allowed(req)) return send(res, 401, { error: 'Sign in to Gyro', login: true });
     if (req.method === 'GET' && req.url === '/api/snapshot') return send(res, 200, await snapshot());
     if (req.method === 'GET' && req.url === '/api/health') return send(res, 200, health());
     // The last exchange of a session the snapshot sent without it (textOmitted).
@@ -1490,20 +1512,25 @@ const server = createServer(async (req, res) => {
     }
     send(res, 404, { error: 'not found' });
   } catch (e) {
-    console.error(e);
+    // A mistyped password isn't worth a stack trace, and strangers could fill the log with them.
+    if (!req.url.startsWith('/api/auth/') || !e.status) console.error(e);
+    if (e.retryAfter) res.setHeader('retry-after', e.retryAfter);
     send(res, e.status ?? 500, { error: e.message, ...(e.needsAck ? { needsAck: true } : {}) });
   }
 });
-attachPtySocket(server, originOk);
-attachLiveSocket(server, originOk, PORT);
+const socketOk = (req) => originOk(req) && allowed(req);
+attachPtySocket(server, socketOk);
+attachLiveSocket(server, socketOk, PORT);
 // Each attach above takes only its own paths; refuse the rest.
 const SOCKETS = new Set(['/api/pty', '/api/live', '/api/live/push']);
 server.on('upgrade', (req, socket) => {
-  if (!SOCKETS.has(new URL(req.url, 'http://localhost').pathname)) socket.destroy();
+  if (!SOCKETS.has(new URL(req.url, 'http://localhost').pathname)) return socket.destroy();
+  trackSocket(req, socket); // closed when its login ends
 });
 loadExcludedPorts();
 server.listen(PORT, '127.0.0.1', () => console.log(`Gyro api on http://127.0.0.1:${PORT} (root ${CODE_ROOT})`));
 if (STATIC_DIR) listenDashboard(server, ports.web);
+announceSetup();
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (killAllTerms(), process.exit(0)));
 // node-pty's Windows agent throws from async callbacks; one bad terminal shouldn't take the dashboard down.
 process.on('uncaughtException', (e) => console.error('[uncaught]', e));
