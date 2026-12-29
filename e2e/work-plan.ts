@@ -37,20 +37,33 @@ export const merged: Scenario = {
   session: { ...session, pr: 24 }, prState: { state: 'MERGED' }, macro: null,
 };
 
-export type RunStep = { key: string; status: 'running' | 'done' | 'skipped' | 'failed'; detail?: string | null };
+export type RunStep = { key: string; status: 'running' | 'waiting' | 'done' | 'skipped' | 'failed'; detail?: string | null };
 export type Run = ReturnType<typeof run>;
 
 /**
  * A run as the server reports it (WorkMacro): the steps it has reached so far. It has failed if a step
- * did, and is running until `finished`. Each run is told apart by `startedAt`.
+ * did, waits if a step waits on the user, and is running until `finished`. Each run is told apart by
+ * `startedAt`. `review` is the integration review its rebase got.
  */
-export function run(macro: string, steps: RunStep[], { startedAt = 1, error = null as string | null, finished = false } = {}) {
+export function run(macro: string, steps: RunStep[], { startedAt = 1, error = null as string | null, finished = false, review = null as Review | null } = {}) {
   const failed = steps.find((s) => s.status === 'failed');
+  const waiting = steps.find((s) => s.status === 'waiting');
   return {
-    macro, status: failed ? 'failed' : finished ? 'done' : 'running', step: failed?.key ?? null,
-    error: error ?? failed?.detail ?? null, needsAck: false, startedAt, finishedAt: failed || finished ? startedAt + 1 : null,
+    macro, status: failed ? 'failed' : waiting ? 'waiting' : finished ? 'done' : 'running', step: failed?.key ?? waiting?.key ?? null,
+    error: error ?? failed?.detail ?? null, needsAck: false, review, startedAt, finishedAt: failed || finished ? startedAt + 1 : null,
     steps: steps.map((s) => ({ detail: null, ...s, label: s.key, at: startedAt })),
   };
+}
+
+/** An integration review (IntegrationReview), with empty lists unless given. */
+export type Review = ReturnType<typeof review>;
+export function review(r: Partial<{
+  summary: string; fixes: { what: string; files: string[] }[]; concerns: string[];
+  questions: { id: string; question: string; context: string; options: string[] }[];
+  decided: { question: string; answer: string }[]; commit: { short: string; subject: string; files: string[] } | null; stopped: boolean;
+}>) {
+  const questions = r.questions ?? [];
+  return { summary: '', fixes: [], concerns: [], decided: [], commit: null, round: 1, ...r, questions, waiting: questions.length > 0 };
 }
 
 /** What the fake server serves and what it was sent. Change `scenario` or `run`; the next poll picks it up. */

@@ -17,7 +17,7 @@ export const WORK_STEPS = [
   { key: 'archive', label: 'Archive' },
 ];
 export const STEP_KEYS = new Set(WORK_STEPS.map((s) => s.key));
-const MACRO_STEP_STATUS = new Set(['running', 'done', 'skipped', 'failed']);
+const MACRO_STEP_STATUS = new Set(['running', 'waiting', 'done', 'skipped', 'failed']);
 const SESSION_STATUS = new Set(['active', 'done']);
 
 db.exec(`
@@ -39,7 +39,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS work_macros (
     key TEXT PRIMARY KEY,          -- one run (the latest) per worktree
     macro TEXT NOT NULL,           -- ship | land | step:<step>
-    status TEXT NOT NULL,          -- running | done | failed
+    status TEXT NOT NULL,          -- running | waiting (on the user's answers) | done | failed
     step TEXT,                     -- step being run, or the one that failed
     error TEXT,
     needs_ack INTEGER,             -- teardown refused without ack
@@ -49,12 +49,18 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS work_macro_steps (
     key TEXT NOT NULL,
     step TEXT NOT NULL,
-    status TEXT NOT NULL,          -- running | done | skipped | failed
+    status TEXT NOT NULL,          -- running | waiting | done | skipped | failed
     detail TEXT,
     at INTEGER NOT NULL,
     PRIMARY KEY (key, step)
   );
 `);
+// Added later: the integration review after a rebase (JSON: its findings, its questions while
+// waiting, and what a later pass needs), and the steps a waiting run still has to do.
+const macroCols = new Set(db.prepare('PRAGMA table_info(work_macros)').all().map((c) => c.name));
+if (!macroCols.has('review')) db.exec('ALTER TABLE work_macros ADD COLUMN review TEXT');
+if (!macroCols.has('remaining')) db.exec('ALTER TABLE work_macros ADD COLUMN remaining TEXT');
+// A waiting run survives a restart: it holds no lock, and the answers start a new pass.
 // The process died mid-run: the in-memory lock is gone, so the row must not stay running.
 db.exec("UPDATE work_macros SET status = 'failed', error = 'Gyro restarted mid-run', finished_at = unixepoch('subsec') * 1000 WHERE status = 'running'");
 // "parked" was dropped as a status.
@@ -73,7 +79,10 @@ const q = {
   allMacros: db.prepare('SELECT * FROM work_macros'),
   startMacro: db.prepare(`INSERT INTO work_macros (key, macro, status, started_at) VALUES (?, ?, 'running', ?)
     ON CONFLICT (key) DO UPDATE SET macro = excluded.macro, status = 'running', step = NULL, error = NULL,
-      needs_ack = NULL, started_at = excluded.started_at, finished_at = NULL`),
+      needs_ack = NULL, review = NULL, remaining = NULL, started_at = excluded.started_at, finished_at = NULL`),
+  resumeMacro: db.prepare("UPDATE work_macros SET status = 'running', remaining = NULL WHERE key = ? AND status = 'waiting'"),
+  waitMacro: db.prepare("UPDATE work_macros SET status = 'waiting', step = ?, remaining = ? WHERE key = ?"),
+  setReview: db.prepare('UPDATE work_macros SET review = ? WHERE key = ?'),
   macroStep: db.prepare('UPDATE work_macros SET step = ? WHERE key = ?'),
   finishMacro: db.prepare('UPDATE work_macros SET status = ?, step = ?, error = ?, needs_ack = ?, finished_at = ? WHERE key = ?'),
   steps: db.prepare('SELECT * FROM work_macro_steps WHERE key = ?'),
@@ -103,6 +112,18 @@ function shapeSession(row) {
   };
 }
 
+function parseJson(text, fallback) {
+  try { return text ? JSON.parse(text) : fallback; } catch { return fallback; }
+}
+
+/** The review as the dashboard sees it: what a later pass needs (`ctx`) stays on the server. */
+function shapeReview(text) {
+  const r = parseJson(text, null);
+  if (!r) return null;
+  const { ctx: _, ...shown } = r;
+  return shown;
+}
+
 function shapeMacro(row, steps) {
   if (!row) return null;
   const order = WORK_STEPS.map((s) => s.key);
@@ -112,6 +133,7 @@ function shapeMacro(row, steps) {
     step: row.step ?? null,
     error: row.error ?? null,
     needsAck: !!row.needs_ack,
+    review: shapeReview(row.review),
     startedAt: row.started_at,
     finishedAt: row.finished_at ?? null,
     steps: steps
@@ -183,6 +205,29 @@ export function reportMacroStep(path, step, status, detail) {
   const key = norm(path);
   q.macroStep.run(status === 'running' ? step : null, key);
   q.step.run(key, step, status, typeof detail === 'string' ? detail.slice(0, 1000) : null, Date.now());
+}
+
+/** The run stops to wait for the user's answers; `remaining` are the steps to run after the one waiting. */
+export function waitMacro(path, step, remaining) {
+  q.waitMacro.run(step, JSON.stringify(remaining), norm(path));
+}
+
+/** A waiting run goes again. Returns the steps it still had to do after the waiting one, or null if it wasn't waiting. */
+export function resumeMacro(path) {
+  const key = norm(path);
+  const row = q.macro.get(key);
+  if (row?.status !== 'waiting') return null;
+  q.resumeMacro.run(key);
+  return parseJson(row.remaining, []);
+}
+
+/** The latest run's review, whole (with what a later pass needs), or null. */
+export function macroReview(path) {
+  return parseJson(q.macro.get(norm(path))?.review, null);
+}
+
+export function setMacroReview(path, review) {
+  q.setReview.run(review ? JSON.stringify(review) : null, norm(path));
 }
 
 export function finishMacro(path, ok, { step = null, error = null, needsAck = false } = {}) {

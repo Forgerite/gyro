@@ -119,16 +119,48 @@ export interface WorkPlan {
   blockedReason: string | null;
 }
 
+/** A question the integration review asks the user, when the right fix depends on what they meant. */
+export interface ReviewQuestion {
+  id: string;
+  question: string;
+  /** Why it matters: the base's change and the branch's code involved. */
+  context: string;
+  /** Likely answers, to pick from or edit. */
+  options: string[];
+}
+
+/**
+ * The semantic check after a rebase: what the base's incoming changes mean for this branch's work.
+ * While its run waits, `questions` are what it needs answered; afterwards, what it found and did.
+ */
+export interface IntegrationReview {
+  summary: string;
+  fixes: { what: string; files: string[] }[];
+  concerns: string[];
+  questions: ReviewQuestion[];
+  /** Questions from earlier rounds, with the user's answers ('' when left to Claude). */
+  decided: { question: string; answer: string }[];
+  round: number;
+  waiting: boolean;
+  /** The commit Gyro made of the review's fixes, if any. */
+  commit: { short: string; subject: string; files: string[] } | null;
+  /** The user stopped the run instead of answering. */
+  stopped?: boolean;
+}
+
 /** The latest Ship it / Land it / single-step run of a worktree. */
 export interface WorkMacro {
   macro: 'ship' | 'land' | `step:${WorkStepKey}`;
-  status: 'running' | 'done' | 'failed';
+  /** waiting: stopped on questions for the user (the review after a rebase), until answered or stopped. */
+  status: 'running' | 'waiting' | 'done' | 'failed';
   step: WorkStepKey | null;
   error: string | null;
   needsAck: boolean;
+  /** The integration review the run's rebase got, if it rebased. */
+  review?: IntegrationReview | null;
   startedAt: number;
   finishedAt: number | null;
-  steps: { key: WorkStepKey; label: string; status: 'running' | 'done' | 'skipped' | 'failed'; detail: string | null; at: number }[];
+  steps: { key: WorkStepKey; label: string; status: 'running' | 'waiting' | 'done' | 'skipped' | 'failed'; detail: string | null; at: number }[];
 }
 
 /** Ports leased to one worktree: base … base + count − 1, unique on this machine. */
