@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DashboardService } from './dashboard.service';
+import { IntegrationReviewPanel } from './integration-review';
 import { StageTrack } from './stage-track';
 import { WorkMacro, WorkStepKey, Worktree } from './model';
 
@@ -13,13 +14,14 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
  */
 @Component({
   selector: 'app-work-plan',
-  imports: [StageTrack],
+  imports: [StageTrack, IntegrationReviewPanel],
   template: `
     @let w = wt();
     @if (w.work?.plan; as p) {
       @let canShip = shipLeft() && p.stage !== 'ready-to-land' && p.stage !== 'landing' && p.stage !== 'done';
-      @let shipOff = !canShip || busy() || working() || p.stage === 'setup';
-      @let landOff = busy() || p.stage !== 'ready-to-land';
+      @let asking = waitingRun();
+      @let shipOff = !canShip || busy() || working() || asking || p.stage === 'setup';
+      @let landOff = busy() || asking || p.stage !== 'ready-to-land';
       <section class="plan" aria-label="Session lifecycle">
         <app-stage-track [plan]="p" [progress]="macroShown()" [runnable]="macroShown() || landing() ? null : runnable()" [runDisabled]="busy() || working()" (run)="runStep($event)" />
 
@@ -29,10 +31,11 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
             <button type="button" class="btn sm" [class.primary]="canShip && !shipOff" [class.secondary]="!(canShip && !shipOff)"
                     (click)="api.ship(w.path)" [disabled]="shipOff"
                     [title]="!canShip ? 'Shipped: the PR is open'
+                      : asking ? 'Answer the questions about the rebase (or stop that run) first'
                       : p.stage === 'setup' ? 'Nothing to ship yet — no changes or commits in this worktree'
                       : working() ? 'Wait until the work here finishes (Claude is still working)'
                       : 'Commit leftovers, rebase if behind, push, and open a PR — then stop for your review'">
-              {{ busy() && canShip ? 'Working…' : canShip ? 'Ship it' : 'Shipped' }}
+              {{ asking ? 'Waiting on you' : busy() && canShip ? 'Working…' : canShip ? 'Ship it' : 'Shipped' }}
             </button>
           </div>
           <div class="phase land" [class.due]="!landOff" [style.grid-column]="(shipSteps().length + 1) + ' / span ' + landSteps().length">
@@ -61,11 +64,18 @@ const LAND_KEYS: ReadonlySet<string> = new Set(['merge', 'teardown', 'archive'])
           <p class="blocked" role="status"><span class="ring sm failing" aria-hidden="true"></span>Blocked@if (p.blockedReason) {: {{ p.blockedReason }}}</p>
         }
 
+        <!-- The review after a rebase: its questions while the run waits on them, then what it found, until dismissed. -->
+        @if (reviewShown(); as rv) {
+          <app-integration-review [review]="rv.review" [waiting]="rv.waiting" [busy]="busy()"
+                                  (answer)="api.answerReview(w.path, $event)" (stop)="api.stopReview(w.path)"
+                                  (dismiss)="reviewDismissed.set(rv.startedAt)" />
+        }
+
         <!-- A run's progress is on the track; only a failure gets a line, with the whole error on hover. -->
         @if (macroShown(); as m) {
           @if (m.status === 'failed') {
             <p class="failed" role="alert">
-              <span class="why" [title]="m.error ?? ''">{{ failedLabel(m) }} failed@if (m.error) {: {{ m.error }}}</span>
+              <span class="why" [title]="m.error ?? ''">{{ failedLabel(m) }} {{ m.review?.stopped ? 'stopped' : 'failed' }}@if (m.error) {: {{ m.error }}}</span>
               <button type="button" class="link" (click)="dismissed.set(m.startedAt)">dismiss</button>
             </p>
           }
@@ -106,6 +116,8 @@ export class WorkPlan {
   /** startedAt of the finished macro run the user dismissed. */
   protected readonly dismissed = signal<number | null>(null);
 
+  /** The latest run stopped on questions for the user: nothing else starts until they're answered or it's stopped. */
+  protected readonly waitingRun = computed(() => this.wt().work?.macro?.status === 'waiting');
   protected readonly busy = computed(() => this.api.workBusy(this.wt().path) || this.api.smartBusy(this.wt().path));
   /** The tile is green (Claude mid-turn, a session booting, checks running): shipping now would catch half-done work. */
   protected readonly working = computed(() => this.api.worktreeState(this.wt()) === 'busy');
@@ -121,7 +133,21 @@ export class WorkPlan {
   protected readonly macroShown = computed(() => {
     const m = this.wt().work?.macro;
     if (!m || m.startedAt === this.dismissed()) return null;
-    return m.status === 'running' || m.status === 'failed' ? m : null;
+    return m.status === 'running' || m.status === 'waiting' || m.status === 'failed' ? m : null;
+  });
+
+  /** startedAt of the run whose finished review the user dismissed. */
+  protected readonly reviewDismissed = signal<number | null>(null);
+  /**
+   * The latest run's integration review: always while the run waits on its questions; once the run is
+   * over, until dismissed. Hidden while the run is still going (the track shows that).
+   */
+  protected readonly reviewShown = computed(() => {
+    const m = this.wt().work?.macro;
+    if (!m?.review) return null;
+    const waiting = m.status === 'waiting';
+    if (!waiting && (m.status === 'running' || m.startedAt === this.reviewDismissed())) return null;
+    return { review: m.review, waiting, startedAt: m.startedAt };
   });
 
   /**

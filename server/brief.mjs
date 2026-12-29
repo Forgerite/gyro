@@ -32,7 +32,7 @@ ${where}
 These belong to the user, who runs them from Gyro's buttons. Don't do them yourself unless the user asks you to in this conversation, and don't call Gyro's API to do them:
 
 - Git: staging, committing, rebasing onto the base, pushing (Gyro's Git tab).
-- **Ship it**: stages *everything* in the worktree, has Claude write the commit, rebases onto the base (resolving conflicts, backing up the old tip), pushes, and opens the PR${github ? '' : ' (this project isn\'t linked to GitHub, so not that step yet)'}. It won't start while you're mid-turn.
+- **Ship it**: stages *everything* in the worktree, has Claude write the commit, rebases onto the base (resolving conflicts, backing up the old tip, then checking for semantic breaks and asking the user anything it can't settle), pushes, and opens the PR${github ? '' : ' (this project isn\'t linked to GitHub, so not that step yet)'}. It won't start while you're mid-turn.
 - **Land it**: merges the PR once it's mergeable and up to date with its base, then closes this terminal, removes this worktree and its branch, and moves the board card to Done.
 - Pull requests, issues and the project board: opening, merging, closing, commenting, moving cards.
 - Creating, removing and archiving worktrees and sessions.

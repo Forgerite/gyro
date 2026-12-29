@@ -17,7 +17,7 @@ import { leasePorts, loadExcludedPorts, portsOf, releasePorts } from './ports.mj
 import { sessionBrief } from './brief.mjs';
 import { allowed, announceSetup, authRoute, trackSocket } from './auth.mjs';
 import { allGyro, finishGyro, gyroBrief, gyroOf, noteGyro, recordGyro, reportStep, startGyro } from './gyro.mjs';
-import { STEP_KEYS, addConversations, allWork, createWork, finishMacro, reportMacroStep, setIssueIfEmpty, setPr, setWorkStatus, startMacro, workOf } from './work.mjs';
+import { STEP_KEYS, addConversations, allWork, createWork, finishMacro, macroReview, reportMacroStep, resumeMacro, setIssueIfEmpty, setMacroReview, setPr, setWorkStatus, startMacro, waitMacro, workOf } from './work.mjs';
 import { evaluatePlan } from './plan.mjs';
 import { worktreeHome } from './worktrees.mjs';
 import { attachPtySocket, closeShell, closeTerm, detectDev, findTerm, hasTerms, killAllTerms, listTerms, sendPrompt, startDev, startShell, startTerm, stopDev } from './pty.mjs';
@@ -608,7 +608,7 @@ const LAND_STEPS = ['merge', 'teardown', 'archive'];
 /** What a running step shows while it works (the slow, Claude-driven ones). */
 const RUNNING_DETAIL = {
   commit: 'Claude is writing the commit message…',
-  sync: 'Claude is stashing, rebasing, resolving any conflicts and reapplying your changes…',
+  sync: 'Claude is stashing, rebasing, resolving any conflicts and reapplying your changes, then checking what the base\'s changes mean for this work…',
   pr: 'Claude is writing the PR…',
 };
 
@@ -629,17 +629,66 @@ const macroRunning = new Map();
 function startWorkMacro(found, kind, opts = {}) {
   const key = norm(found.path);
   if (macroRunning.has(key)) throw httpError(409, `Already running ${macroRunning.get(key)} here`);
-  const { session } = workOf(found.path);
+  const { session, macro } = workOf(found.path);
   if (!session) throw httpError(400, 'No work session for this worktree');
+  if (macro?.status === 'waiting') throw httpError(409, 'Claude has questions about the rebase: answer them, or stop that run, first');
   const steps = kind === 'ship' ? SHIP_STEPS : kind === 'land' ? LAND_STEPS : [kind.slice('step:'.length)];
-  macroRunning.set(key, kind);
   startMacro(found.path, kind);
+  runMacroSteps(found, session, kind, steps, opts);
+  return workOf(found.path);
+}
+
+/**
+ * A run waiting on the user's answers (the integration review after a rebase asked questions) goes
+ * on: the waiting step again, with the answers, then whatever the run still had to do.
+ */
+function answerWorkMacro(found, answers) {
+  const key = norm(found.path);
+  if (macroRunning.has(key)) throw httpError(409, `Already running ${macroRunning.get(key)} here`);
+  const { session, macro } = workOf(found.path);
+  if (macro?.status !== 'waiting' || !macro.step) throw httpError(409, 'Nothing here is waiting on answers');
+  const asked = new Set((macro.review?.questions ?? []).map((q) => q.id));
+  const clean = (Array.isArray(answers) ? answers : [])
+    .filter((a) => asked.has(a?.id) && typeof a.answer === 'string')
+    .map((a) => ({ id: a.id, answer: a.answer.slice(0, 4000) }));
+  const step = macro.step;
+  const remaining = resumeMacro(found.path) ?? [];
+  runMacroSteps(found, session, macro.macro, [step, ...remaining], { answers: clean });
+  return workOf(found.path);
+}
+
+/** Stop a run that waits on answers. The rebase stays done; the review's fixes so far stay uncommitted. */
+function stopWorkMacro(found) {
+  const { macro } = workOf(found.path);
+  if (macro?.status !== 'waiting' || !macro.step) throw httpError(409, 'Nothing here is waiting on answers');
+  const review = macroReview(found.path);
+  if (review) setMacroReview(found.path, { ...review, stopped: true });
+  const why = 'Stopped at Claude\'s questions. The rebase is done; any fixes the review made are uncommitted in the worktree.';
+  reportMacroStep(found.path, macro.step, 'failed', why);
+  finishMacro(found.path, false, { step: macro.step, error: why });
+  scan('touch', found.path).catch(() => {});
+  return workOf(found.path);
+}
+
+/** Run `steps` in order, reporting each; stops at a failure, or at a step that waits on the user. */
+function runMacroSteps(found, session, kind, steps, opts) {
+  const key = norm(found.path);
+  macroRunning.set(key, kind);
   void (async () => {
     let failed = null;
-    for (const step of steps) {
-      reportMacroStep(found.path, step, 'running', RUNNING_DETAIL[step] ?? null);
+    let waiting = false;
+    for (const [i, step] of steps.entries()) {
+      // Answers belong to the step that asked; the rest of the run gets none.
+      const stepOpts = i === 0 ? opts : { ...opts, answers: undefined };
+      reportMacroStep(found.path, step, 'running', stepOpts.answers ? 'Claude is acting on your answers…' : RUNNING_DETAIL[step] ?? null);
       try {
-        const r = await runWorkStep(found, session, step, opts);
+        const r = await runWorkStep(found, session, step, stepOpts);
+        if (r?.waiting) {
+          reportMacroStep(found.path, step, 'waiting', r.note ?? null);
+          waitMacro(found.path, step, steps.slice(i + 1));
+          waiting = true;
+          break;
+        }
         reportMacroStep(found.path, step, r?.skipped ? 'skipped' : 'done', r?.note ?? null);
       } catch (e) {
         reportMacroStep(found.path, step, 'failed', e.message);
@@ -647,14 +696,33 @@ function startWorkMacro(found, kind, opts = {}) {
         break;
       }
     }
-    finishMacro(found.path, !failed, failed ?? {});
+    if (!waiting) finishMacro(found.path, !failed, failed ?? {});
   })()
     .catch((e) => console.error(`work macro ${kind} in ${found.path}`, e))
     .finally(() => {
       macroRunning.delete(key);
       scan('touch', found.path).catch(() => {});
     });
-  return workOf(found.path);
+}
+
+const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+
+/**
+ * Record the integration review on the run and say how the sync step went: waiting when it asked
+ * questions, otherwise done with what it found and fixed.
+ */
+function reviewOutcome(found, review, rebaseNote) {
+  const concerns = [...review.concerns];
+  if (review.leftUncommitted?.length) {
+    concerns.push(`Changed by the review but not committed (it didn't list them as fixes): ${review.leftUncommitted.join(', ')}`);
+  }
+  setMacroReview(found.path, { ...review, concerns, rebaseNote });
+  if (review.waiting) return { waiting: true, note: `${rebaseNote}; Claude has ${plural(review.questions.length, 'question')} for you` };
+  const parts = [rebaseNote];
+  if (review.commit) parts.push(`review fixes in ${review.commit.short}`);
+  else if (!review.fixes.length) parts.push('review found nothing to fix');
+  if (concerns.length) parts.push(plural(concerns.length, 'concern'));
+  return { note: `${parts.join('; ')}. ${review.summary}`.trim() };
 }
 
 /** One lifecycle step, from fresh ground truth. Returns { skipped?, note? }; throws to fail the run. */
@@ -671,6 +739,12 @@ async function runWorkStep(found, session, step, opts) {
     return { note: r.commit ? `${r.commit.short} ${r.commit.subject}` : (r.warning ?? null) };
   }
   if (step === 'sync') {
+    if (opts.answers) {
+      const prior = macroReview(found.path);
+      const r = await detail('answerReview', { path: found.path, ctx: prior?.ctx, prior, answers: opts.answers })
+        .catch((e) => { throw httpError(409, e.message); });
+      return reviewOutcome(found, r, prior?.rebaseNote ?? `rebased onto ${session.base}`);
+    }
     const r = await detail('autoRebase', { path: found.path, trunk: session.base }).catch((e) => { throw httpError(409, e.message); });
     if (r.problems?.length) {
       // Nothing is lost: say where the old tip (and any uncommitted work) were saved.
@@ -679,7 +753,8 @@ async function runWorkStep(found, session, step, opts) {
     }
     if (r.upToDate) return { skipped: true, note: `already on top of ${session.base}` };
     const fetched = r.fetchNote ? ` (${r.fetchNote})` : '';
-    return { note: `rebased ${r.commits} commit${r.commits === 1 ? '' : 's'} onto ${session.base}${fetched}` };
+    const note = `rebased ${r.commits} commit${r.commits === 1 ? '' : 's'} onto ${session.base}${fetched}`;
+    return r.review ? reviewOutcome(found, r.review, note) : { note };
   }
   if (step === 'push') {
     const note = await detail('gitAction', { path: wt, action: 'push' }).catch((e) => { throw httpError(409, e.message); });
@@ -1265,6 +1340,19 @@ const server = createServer(async (req, res) => {
         if (!found.git?.dirty && !found.git?.unmerged) return send(res, 409, { error: 'Nothing to ship yet: no changes or commits in this worktree' });
         if (claudeWorking(found)) return send(res, 409, { error: 'Claude is still working here; wait until it finishes' });
         return send(res, 200, startWorkMacro(found, 'ship'));
+      }
+      if (req.url === '/api/work/answer') {
+        // The answers to the questions a waiting run asked; the run then carries on.
+        const { path, answers } = await readJson(req);
+        const found = await knownWorktree(path);
+        if (!found) return send(res, 400, { error: 'unknown worktree' });
+        if (claudeWorking(found)) return send(res, 409, { error: 'Claude is still working here; wait until it finishes' });
+        return send(res, 200, answerWorkMacro(found, answers));
+      }
+      if (req.url === '/api/work/stop') {
+        const found = await knownWorktree((await readJson(req)).path);
+        if (!found) return send(res, 400, { error: 'unknown worktree' });
+        return send(res, 200, stopWorkMacro(found));
       }
       if (req.url === '/api/work/land') {
         const { path, ack, deleteRemote } = await readJson(req);

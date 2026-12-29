@@ -379,6 +379,16 @@ export class DashboardService {
     this.workPost(path, '/api/work/land', { path, ...opts });
   }
 
+  /** Answer the questions a waiting run asked (blank answers leave the call to Claude); the run then carries on. */
+  answerReview(path: string, answers: { id: string; answer: string }[]): void {
+    this.workPost(path, '/api/work/answer', { path, answers });
+  }
+
+  /** Stop a run waiting on answers: the rebase stays, the rest of the run doesn't happen. */
+  stopReview(path: string): void {
+    this.workPost(path, '/api/work/stop', { path });
+  }
+
   private workPost(path: string, url: string, body: object): void {
     if (this.workBusy(path)) return;
     this.workPosting.update((m) => ({ ...m, [path]: true }));
@@ -410,6 +420,8 @@ export class DashboardService {
   worktreeState(wt: Worktree): State {
     // A Gyro session whose worktree is gone can't be worked on or wait for you; its row says so instead.
     if (wt.git.missing) return 'none';
+    // A run waiting on answers to its questions waits on you, whatever the terminal is doing.
+    if (wt.work?.macro?.status === 'waiting' && !this.workPosting()[wt.path]) return 'waiting';
     if (this.smartBusy(wt.path)) return 'busy';
     const st = this.starting()[wt.path];
     if (st && !st.failed) return 'busy';

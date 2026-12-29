@@ -4,7 +4,7 @@ import { parentPort } from 'node:worker_threads';
 import { gitDetail } from './gitdetail.mjs';
 import { checkProject, createProject, projectCandidates } from './projects.mjs';
 import { composeCommit } from './compose.mjs';
-import { autoRebase } from './rebase.mjs';
+import { answerReview, autoRebase } from './rebase.mjs';
 import { createPr } from './pr.mjs';
 import { createWorktree, worktreeBases } from './worktrees.mjs';
 import { remoteRepos } from './github.mjs';
@@ -14,7 +14,7 @@ const detail = gitDetail(async (wt) => wt);
 const pushBranch = (path) => detail.gitAction({ path: { path, git: {} }, action: 'push' });
 
 const ops = {
-  ...detail, checkProject, createProject, projectCandidates, composeCommit, autoRebase, createWorktree, worktreeBases, remoteRepos,
+  ...detail, checkProject, createProject, projectCandidates, composeCommit, autoRebase, answerReview, createWorktree, worktreeBases, remoteRepos,
   createPr: (arg) => createPr(arg, pushBranch),
 };
 

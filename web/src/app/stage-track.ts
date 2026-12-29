@@ -51,7 +51,7 @@ const RUNNING: Record<WorkStepKey, string> = {
   commit: 'writing…', sync: 'rebasing…', push: 'pushing…', pr: 'opening…', merge: 'merging…', teardown: 'removing…', archive: 'archiving…',
 };
 
-type TrackMark = Mark | 'running' | 'failed';
+type TrackMark = Mark | 'running' | 'waiting' | 'failed';
 
 /**
  * The selected worktree's plan: seven steps in a line, each with a short status. While a run is shown,
@@ -62,7 +62,7 @@ type TrackMark = Mark | 'running' | 'failed';
   template: `
     <ol [attr.aria-label]="'Plan: ' + stage()">
       @for (s of rows(); track s.key) {
-        <li [class]="s.mark" [attr.aria-current]="s.mark === 'current' || s.mark === 'running' ? 'step' : null">
+        <li [class]="s.mark" [attr.aria-current]="s.mark === 'current' || s.mark === 'running' || s.mark === 'waiting' ? 'step' : null">
           <span class="pip" aria-hidden="true"></span>{{ s.label }}
           <span class="detail" [title]="s.detail ?? ''">{{ s.short }}@if (s.detail) { <span class="sr-only">: {{ s.detail }}</span> }</span>
           @if (runnable()?.has(s.key)) {
@@ -92,6 +92,9 @@ type TrackMark = Mark | 'running' | 'failed';
     /* "rebasing…": the ellipsis would otherwise wrap onto a line of its own. */
     li.running .detail { white-space: nowrap; }
     li.running .pip { border-color: var(--ink); border-top-color: transparent; animation: spin .8s linear infinite; }
+    /* Waiting on the user (questions after a rebase): the signal colour, like a session waiting on you. */
+    li.waiting { color: var(--signal-ink); font-weight: 600; }
+    li.waiting .pip { border-color: var(--signal); background: var(--signal); }
     li.failed { color: var(--danger-ink); font-weight: 600; }
     li.failed .pip { border-color: var(--danger); background: var(--danger); }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -144,8 +147,8 @@ export class StageTrack {
       // During a run the running step is the one to watch, not the plan's next one.
       if (!r) return { ...s, mark: (ran.length && m[i] === 'current' ? 'todo' : m[i]) as TrackMark };
       // A skipped step was already done; either way the run got past it.
-      const mark: TrackMark = r.status === 'running' ? 'running' : r.status === 'failed' ? 'failed' : 'done';
-      const short = mark === 'running' ? RUNNING[s.key] : mark;
+      const mark: TrackMark = r.status === 'running' ? 'running' : r.status === 'waiting' ? 'waiting' : r.status === 'failed' ? 'failed' : 'done';
+      const short = mark === 'running' ? RUNNING[s.key] : mark === 'waiting' ? 'your call' : mark;
       return { ...s, mark, short, detail: r.detail ?? s.detail };
     });
   });

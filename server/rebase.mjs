@@ -1,10 +1,12 @@
 // Smart feature: "Auto rebase". Headless claude stashes uncommitted work, rebases the worktree's
 // branch onto trunk, reapplies the stash and resolves any conflicts along the way. Gyro fetches
-// first, keeps backup refs so nothing can be lost, and checks the result afterwards.
+// first, keeps backup refs so nothing can be lost, and checks the result afterwards. A clean rebase
+// is then reviewed for semantic breaks (review.mjs), which may come back with questions for the user.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { dirtyPaths, reviewIntegration } from './review.mjs';
 import { git, gitOk, runClaude, tryGit, whyFailed, withLock } from './smart.mjs';
 
 const exec = promisify(execFile);
@@ -81,6 +83,8 @@ export function autoRebase({ path, trunk }) {
     const stamp = Date.now();
     const backup = `refs/gyro/backup/${branch}/${stamp}`;
     const before = await git(path, 'rev-parse', 'HEAD');
+    // Where the branch forked from trunk before: the review compares what trunk brought in since.
+    const oldBase = await git(path, 'merge-base', before, trunkSha);
     await git(path, 'update-ref', `${backup}/head`, before);
     const wip = await tryGit(path, 'stash', 'create');
     if (wip) await git(path, 'update-ref', `${backup}/wip`, wip);
@@ -113,6 +117,10 @@ export function autoRebase({ path, trunk }) {
 
     const after = await git(path, 'rev-parse', 'HEAD');
     const commits = Number(await tryGit(path, 'rev-list', '--count', `${trunkSha}..HEAD`)) || 0;
+    // The rebase went through: now check what trunk brought in against what the branch does.
+    const review = problems.length
+      ? null
+      : await reviewIntegration({ path, branch, trunk, oldBase, trunkSha, dirtyBefore: await dirtyPaths(path) });
     return {
       upToDate: false,
       branch,
@@ -123,8 +131,15 @@ export function autoRebase({ path, trunk }) {
       problems,
       backup: { head: `${backup}/head`, wip: wip ? `${backup}/wip` : null },
       fetchNote,
+      review,
       costUsd: run.result?.total_cost_usd ?? null,
       ms: run.result?.duration_ms ?? null,
     };
   });
+}
+
+/** Continue a review that stopped on questions, with the user's answers. Same shape as autoRebase's `review`. */
+export function answerReview({ path, ctx, prior, answers }) {
+  if (!ctx || !prior) throw new Error('No review is waiting on answers here');
+  return withLock(path, 'a review', () => reviewIntegration({ ...ctx, path }, { prior, answers }));
 }
